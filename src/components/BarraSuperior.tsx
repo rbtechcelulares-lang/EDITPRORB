@@ -1,0 +1,309 @@
+'use client';
+
+import React, { useEffect, useRef, useState } from 'react';
+import { AGENTES } from '@/lib/agentes';
+import { ESTADOS_PERSONAGEM, FORMATOS, type Formato, ProjetoSchema } from '@/lib/schema';
+import { PERSONAGENS_EMBUTIDOS } from '@/remotion/personagens';
+import { useCenaSelecionada, useEditor } from '@/store/editor';
+import { Icone } from './ui';
+
+interface ItemMenu {
+  rotulo?: string;
+  atalho?: string;
+  acao?: () => void;
+  desabilitado?: boolean;
+  dica?: string;
+  marcado?: boolean;
+  separador?: boolean;
+}
+
+export function BarraSuperior() {
+  const projeto = useEditor((s) => s.projeto);
+  const modo = useEditor((s) => s.modo);
+  const status = useEditor((s) => s.status);
+  const cena = useCenaSelecionada();
+  const st = useEditor.getState;
+  const [aviso, setAviso] = useState<string | null>(null);
+  const arquivo = useRef<HTMLInputElement>(null);
+
+  function avisar(msg: string) {
+    setAviso(msg);
+    window.setTimeout(() => setAviso(null), 2600);
+  }
+
+  function baixarJson() {
+    const blob = new Blob([JSON.stringify(projeto, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${projeto.nome}.json`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
+  async function abrirJson(f: File) {
+    try {
+      const r = ProjetoSchema.safeParse(JSON.parse(await f.text()));
+      if (!r.success) return avisar('JSON inválido: ' + (r.error.issues[0]?.message ?? 'formato desconhecido'));
+      st().carregarProjeto(r.data);
+      avisar(`Projeto “${r.data.nome}” aberto`);
+    } catch {
+      avisar('Não consegui ler esse arquivo');
+    }
+  }
+
+  async function sair() {
+    await fetch('/api/logout', { method: 'POST' });
+    window.location.href = '/login';
+  }
+
+  const setFormato = (formato: Formato) => st().atualizarProjeto((p) => ({ ...p, formato }));
+  const etapa = (n: number) => ({ desabilitado: true, dica: `chega na etapa ${n}` });
+
+  const menus: { nome: string; itens: ItemMenu[] }[] = [
+    {
+      nome: 'Arquivo',
+      itens: [
+        {
+          rotulo: 'Novo projeto (exemplo)',
+          acao: () => {
+            if (confirm('Trocar o projeto atual pelo exemplo de 3 cenas?')) st().restaurarExemplo();
+          },
+        },
+        { rotulo: 'Abrir JSON…', atalho: '⌘O', acao: () => arquivo.current?.click() },
+        { rotulo: 'Baixar JSON', atalho: '⌘S', acao: baixarJson },
+        { separador: true },
+        ...(Object.keys(FORMATOS) as Formato[]).map((f) => ({
+          rotulo: `Formato ${FORMATOS[f].rotulo}`,
+          marcado: projeto.formato === f,
+          acao: () => setFormato(f),
+        })),
+        { separador: true },
+        { rotulo: 'Sair', acao: sair },
+      ],
+    },
+    {
+      nome: 'Editar',
+      itens: [
+        { rotulo: 'Desfazer', atalho: '⌘Z', ...etapa(2) },
+        { rotulo: 'Refazer', atalho: '⇧⌘Z', ...etapa(2) },
+      ],
+    },
+    {
+      nome: 'Cena',
+      itens: [
+        { rotulo: 'Nova cena', ...etapa(2) },
+        { rotulo: 'Duplicar cena', ...etapa(2) },
+        { rotulo: 'Excluir cena', ...etapa(2) },
+        { separador: true },
+        ...(['claro', 'escuro'] as const).map((f) => ({
+          rotulo: `Fundo ${f}`,
+          marcado: cena?.fundo === f,
+          acao: () => cena && st().atualizarCena(cena.id, { fundo: f }),
+        })),
+        {
+          rotulo: 'Fundo cor sólida (destaque)',
+          marcado: !!cena && cena.fundo.startsWith('#'),
+          acao: () => cena && st().atualizarCena(cena.id, { fundo: projeto.paleta.destaque }),
+        },
+      ],
+    },
+    {
+      nome: 'Personagem',
+      itens: [
+        ...Object.entries(PERSONAGENS_EMBUTIDOS).map(([id, p]) => ({
+          rotulo: p.nome,
+          marcado: cena?.personagem?.id === id,
+          acao: () => cena && st().atualizarCena(cena.id, { personagem: { id, estado: cena.personagem?.estado ?? 'quicar' } }),
+        })),
+        { separador: true },
+        ...ESTADOS_PERSONAGEM.map((e) => ({
+          rotulo: `Estado: ${e}`,
+          marcado: cena?.personagem?.estado === e,
+          desabilitado: !cena?.personagem,
+          acao: () => cena?.personagem && st().atualizarCena(cena.id, { personagem: { ...cena.personagem, estado: e } }),
+        })),
+      ],
+    },
+    {
+      nome: 'Som',
+      itens: [
+        { rotulo: 'Adicionar efeito no playhead', ...etapa(2) },
+        { rotulo: 'Enviar som / trilha…', ...etapa(3) },
+        { separador: true },
+        {
+          rotulo: 'Ducking da trilha sob a voz',
+          marcado: projeto.trilha.ducking,
+          acao: () => st().atualizarProjeto((p) => ({ ...p, trilha: { ...p.trilha, ducking: !p.trilha.ducking } })),
+        },
+      ],
+    },
+    {
+      nome: 'Agentes',
+      itens: [
+        { rotulo: 'Gerar com agentes…', ...etapa(5) },
+        { rotulo: 'Chat de ajustes', ...etapa(5) },
+      ],
+    },
+    {
+      nome: 'Exibir',
+      itens: [
+        { rotulo: 'Modo Studio (tela larga)', marcado: modo === 'studio', acao: () => st().setModo('studio') },
+        { rotulo: 'Modo Prisma (empilhado)', marcado: modo === 'prisma', acao: () => st().setModo('prisma') },
+      ],
+    },
+  ];
+
+  const montando = status === 'montando';
+  const exportando = status === 'exportando';
+
+  return (
+    <header className="relative z-30 flex h-11 shrink-0 items-center gap-3 border-b border-ui-borda bg-ui-fundo px-3">
+      <div className="flex items-center gap-2 pr-1">
+        <div className="grid h-6 w-6 place-items-center rounded-md bg-gradient-to-br from-st-roxoClaro to-[#2F6BFF]">
+          <svg viewBox="0 0 24 24" className="h-2.5 w-2.5 fill-white">
+            <path d="M7 4.5v15l12-7.5z" />
+          </svg>
+        </div>
+        <span className="hidden whitespace-nowrap text-[13px] font-semibold tracking-tight xl:block">Motion Studio</span>
+      </div>
+
+      <Menus menus={menus} />
+
+      <div className="flex-1 md:hidden" />
+      <div className="mx-auto hidden min-w-0 items-center gap-2 text-[12px] md:flex">
+        <NomeProjeto />
+        <span className="text-st-apagado">·</span>
+        {montando ? (
+          <span className="flex items-center gap-1.5 text-[#A3E635]">
+            <span className="pulsar h-1.5 w-1.5 rounded-full bg-[#A3E635]" /> montando ao vivo
+          </span>
+        ) : (
+          <span className="whitespace-nowrap text-st-sutil">
+            salvo · <span className="num">{projeto.cenas.length}</span> cenas
+          </span>
+        )}
+      </div>
+
+      <div className="hidden items-center -space-x-1.5 xl:flex" title="Agentes">
+        {AGENTES.map((a) => (
+          <span
+            key={a.id}
+            title={`${a.nome}: ${a.faz}`}
+            className="grid h-[22px] w-[22px] place-items-center rounded-full text-[9px] font-bold text-black/80 ring-2 ring-[var(--fundo)]"
+            style={{ background: a.cor }}
+          >
+            {a.nome[0]}
+          </span>
+        ))}
+      </div>
+
+      <button
+        onClick={async () => {
+          await navigator.clipboard?.writeText(window.location.origin);
+          avisar('Link do Motion Studio copiado');
+        }}
+        className="flex h-7 items-center gap-1.5 rounded-md border border-ui-borda px-2.5 text-[12px] text-st-texto hover:bg-ui-painel2"
+      >
+        <Icone nome="compartilhar" /> <span className="hidden lg:inline">Compartilhar</span>
+      </button>
+      <button
+        onClick={() => avisar('Exportação MP4 chega na etapa 6')}
+        className="flex h-7 items-center gap-1.5 rounded-md bg-ui-acento px-3 text-[12px] font-semibold text-white shadow-lg shadow-black/30 hover:brightness-110"
+      >
+        <Icone nome="exportar" /> {exportando ? 'Exportando…' : 'Exportar'}
+      </button>
+
+      <input
+        ref={arquivo}
+        type="file"
+        accept="application/json,.json"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) abrirJson(f);
+          e.target.value = '';
+        }}
+      />
+
+      {aviso && (
+        <div className="absolute right-3 top-12 rounded-lg border border-ui-borda bg-ui-painel2 px-3 py-2 text-[12px] text-st-texto shadow-xl">
+          {aviso}
+        </div>
+      )}
+    </header>
+  );
+}
+
+function NomeProjeto() {
+  const nome = useEditor((s) => s.projeto.nome);
+  const atualizar = useEditor((s) => s.atualizarProjeto);
+  return (
+    <input
+      value={nome}
+      onChange={(e) => atualizar((p) => ({ ...p, nome: e.target.value.replace(/[^\w\-]/g, '_') }))}
+      spellCheck={false}
+      className="num w-[130px] min-w-0 rounded bg-transparent px-1 text-right text-[12px] font-semibold text-st-texto outline-none hover:bg-ui-painel2 focus:bg-ui-painel2"
+      title="Nome do projeto (vira o nome do arquivo exportado)"
+    />
+  );
+}
+
+function Menus({ menus }: { menus: { nome: string; itens: ItemMenu[] }[] }) {
+  const [aberto, setAberto] = useState<string | null>(null);
+  const raiz = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!aberto) return;
+    const fora = (e: PointerEvent) => {
+      if (!raiz.current?.contains(e.target as Node)) setAberto(null);
+    };
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setAberto(null);
+    window.addEventListener('pointerdown', fora);
+    window.addEventListener('keydown', esc);
+    return () => {
+      window.removeEventListener('pointerdown', fora);
+      window.removeEventListener('keydown', esc);
+    };
+  }, [aberto]);
+
+  return (
+    <nav ref={raiz} className="flex items-center">
+      {menus.map((m) => (
+        <div key={m.nome} className="relative">
+          <button
+            onClick={() => setAberto(aberto === m.nome ? null : m.nome)}
+            onPointerEnter={() => aberto && setAberto(m.nome)}
+            className={`rounded px-2 py-1 text-[12px] transition ${aberto === m.nome ? 'bg-ui-painel2 text-st-texto' : 'text-st-sutil hover:text-st-texto'}`}
+          >
+            {m.nome}
+          </button>
+          {aberto === m.nome && (
+            <div className="absolute left-0 top-full mt-1 min-w-[230px] rounded-lg border border-ui-borda bg-ui-painel2 p-1 shadow-2xl shadow-black/60">
+              {m.itens.map((it, i) =>
+                it.separador ? (
+                  <div key={i} className="my-1 h-px bg-ui-borda" />
+                ) : (
+                  <button
+                    key={i}
+                    disabled={it.desabilitado}
+                    title={it.dica}
+                    onClick={() => {
+                      it.acao?.();
+                      setAberto(null);
+                    }}
+                    className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-[12px] text-st-texto hover:bg-ui-acento hover:text-white disabled:cursor-not-allowed disabled:text-st-apagado disabled:hover:bg-transparent"
+                  >
+                    <span className="w-3 text-[11px]">{it.marcado ? '✓' : ''}</span>
+                    <span className="flex-1">{it.rotulo}</span>
+                    {it.dica && <span className="text-[10px] text-st-apagado">{it.dica}</span>}
+                    {it.atalho && !it.dica && <span className="num text-[10px] text-st-apagado">{it.atalho}</span>}
+                  </button>
+                ),
+              )}
+            </div>
+          )}
+        </div>
+      ))}
+    </nav>
+  );
+}

@@ -1,0 +1,109 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+}
+
+/* Modo Studio: escuro roxo */
+.tema-studio {
+  --fundo: #0b0a12;
+  --painel: #12101b;
+  --painel2: #181524;
+  --borda: #262238;
+  --acento: #8b5cf6;
+  --acento2: #a78bfa;
+}
+
+/* Modo Prisma: interface escura neutra, destaque azul */
+.tema-prisma {
+  --fundo: #0e0f14;
+  --painel: #15171f;
+  --painel2: #1b1e28;
+  --borda: #252833;
+  --acento: #2f6bff;
+  --acento2: #6f9bff;
+}
+
+html,
+body {
+  height: 100%;
+  background: #0b0a12;
+  color: #e9e6f5;
+  font-family: Inter, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: 'cv11', 'ss01';
+}
+
+/* números e código em JetBrains Mono, com algarismos tabulares */
+.num {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* títulos de painel: caixa alta, espaçamento largo */
+.titulo-painel {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+/* barras de rolagem discretas */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #2e2944 transparent;
+}
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-thumb {
+  background: #2e2944;
+  border-radius: 8px;
+}
+
+/* slider fino no estilo do editor */
+input[type='range'].slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 4px;
+  background: linear-gradient(to right, var(--cor, #8b5cf6) var(--p, 50%), #2a2540 var(--p, 50%));
+  outline: none;
+}
+input[type='range'].slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff;
+  border: 2px solid var(--cor, #8b5cf6);
+  cursor: pointer;
+}
+input[type='range'].slider::-moz-range-thumb {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #fff;
+  border: 2px solid var(--cor, #8b5cf6);
+  cursor: pointer;
+}
+
+/* destaque da cena que está tocando no Monaco */
+.cena-tocando {
+  background: rgba(139, 92, 246, 0.1);
+}
+.cena-tocando-margem {
+  border-left: 3px solid #8b5cf6;
+  margin-left: 3px;
+}
+
+@keyframes pulsar {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+.pulsar {
+  animation: pulsar 1.4s ease-in-out infinite;
+}
