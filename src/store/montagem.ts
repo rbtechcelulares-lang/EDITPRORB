@@ -138,13 +138,18 @@ let promessaServicos: Promise<StatusServicos> | null = null;
 /** Quais serviços o servidor tem configurados (Claude, ElevenLabs, Blob, Lambda). */
 export function carregarServicos(forcar = false): Promise<StatusServicos> {
   if (!promessaServicos || forcar) {
-    promessaServicos = fetch('/api/status', { cache: 'no-store' })
+    const atual = fetch('/api/status', { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .catch(() => ({ claude: false, modelo: null, elevenlabs: false, nuvem: false, lambda: false }))
       .then((s: StatusServicos) => {
         setMt({ servicos: s });
         return s;
+      })
+      .catch(() => {
+        // falha na checagem não vira "modo demonstração" para sempre: a próxima chamada tenta de novo
+        if (promessaServicos === atual) promessaServicos = null;
+        return mt().servicos ?? { claude: false, modelo: null, elevenlabs: false, nuvem: false, lambda: false };
       });
+    promessaServicos = atual;
   }
   return promessaServicos;
 }
@@ -494,7 +499,8 @@ export async function gerarComAgentes(entrada: Partial<Brief> & { assunto: strin
   lembrarLook(direcao.look);
   const brief: Brief = { ...pedido, direcao: direcaoParaAgentes(direcao) };
   setMt({ ultimoPedido: entrada, direcao: { look: direcao.look, nomeLook: direcao.nomeLook, angulo: direcao.angulo, semente: direcao.semente } });
-  const servicos = await carregarServicos();
+  // checa de novo a cada vídeo: a chave pode ter entrado depois que a aba abriu
+  const servicos = await carregarServicos(true);
   const chave = `gesto:agentes-${Date.now()}`;
   const inst = proximasInstancias();
 

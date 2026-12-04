@@ -17,7 +17,7 @@ import {
 } from '@/store/acoes';
 import { enviarSons, enviarTrilha } from '@/store/ativos';
 import { useCenaSelecionada, useEditor } from '@/store/editor';
-import { abrirGerar, gerarComAgentes, gerarPorComando, novoVisual, outraVersao, useMontagem } from '@/store/montagem';
+import { abrirGerar, carregarServicos, gerarComAgentes, gerarPorComando, novoVisual, outraVersao, useMontagem } from '@/store/montagem';
 import { LOOKS } from '@/lib/direcao';
 import { abrirExportar } from '@/store/exportar';
 import { abrirRBTech } from '@/store/rbtech';
@@ -273,6 +273,7 @@ export function BarraSuperior() {
       </div>
 
       <BarraComando />
+      <StatusIA />
 
       <div className="hidden items-center -space-x-1.5 2xl:flex" title="Agentes">
         {AGENTES.map((a) => (
@@ -488,6 +489,39 @@ function Atalhos({ fechar }: { fechar: () => void }) {
         <p className="mt-3 text-[11px] text-st-apagado">Na timeline: arraste clipes e bordas; Alt desliga o ímã. Ctrl + rolagem dá zoom.</p>
       </div>
     </div>
+  );
+}
+
+/** Mostra se o Claude (IA) e a voz estão ligados no servidor; clique para checar de novo. */
+function StatusIA() {
+  const servicos = useMontagem((s) => s.servicos);
+  useEffect(() => {
+    carregarServicos(true);
+    // a chave pode entrar na Vercel com a aba aberta: checa de novo quando a aba volta ao foco
+    const aoVoltar = () => document.visibilityState === 'visible' && carregarServicos(true);
+    document.addEventListener('visibilitychange', aoVoltar);
+    return () => document.removeEventListener('visibilitychange', aoVoltar);
+  }, []);
+  if (!servicos) return null;
+  const ia = servicos.claude;
+  const titulo = [
+    servicos.claude ? `IA ligada: os 12 agentes usam o Claude (${servicos.modelo})` : 'Modo demonstração: o servidor não tem ANTHROPIC_API_KEY (na Vercel: Settings → Environment Variables, depois Redeploy)',
+    servicos.elevenlabs ? 'Voz: ElevenLabs ligado' : 'Voz: sem ELEVENLABS_API_KEY (vídeo sem narração falada)',
+    'Clique para checar de novo',
+  ].join('\n');
+  return (
+    <button
+      onClick={() => carregarServicos(true)}
+      title={titulo}
+      data-status-ia={ia ? 'ligada' : 'demo'}
+      className={`hidden h-7 shrink-0 items-center gap-1.5 rounded-md border px-2 text-[11px] font-semibold md:flex ${
+        ia ? 'border-[#A3E635]/40 text-[#A3E635]' : 'border-[#FACC15]/40 text-[#FACC15]'
+      }`}
+    >
+      <span className={`h-1.5 w-1.5 rounded-full ${ia ? 'bg-[#A3E635]' : 'bg-[#FACC15]'}`} />
+      {ia ? 'IA ligada' : 'Modo demo'}
+      {!servicos.elevenlabs && <span className="font-normal text-st-apagado">· sem voz</span>}
+    </button>
   );
 }
 

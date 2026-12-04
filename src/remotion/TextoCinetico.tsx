@@ -78,7 +78,8 @@ export const TextoCinetico: React.FC<{
     L.largura / ((maisLonga + caixaExtra) * letra),
   );
   // e o bloco inteiro tem que caber na altura da faixa (não invade personagem, cartão nem legenda)
-  for (let k = 0; k < 14 && alturaDoBloco(palavras.map((p) => p.palavra.length + caixaExtra), tamanho, letra, L.largura, tipo.altura) > L.alto; k++) tamanho *= 0.92;
+  // (folga de 10%: a caixa/marca-texto e o "pop" de escala do destaque ocupam um pouco mais)
+  for (let k = 0; k < 14 && alturaDoBloco(palavras.map((p) => p.palavra.length + caixaExtra), tamanho, letra, L.largura, tipo.altura) * 1.1 > L.alto; k++) tamanho *= 0.92;
   // cor do texto dentro da caixa/marca-texto do destaque
   const sobreDestaque = contraste('#FFFFFF', cores.destaque) >= 3 ? '#FFFFFF' : '#141218';
   const inicio = 0; // o atraso vem da janela do texto (cena.janelas.texto.de)

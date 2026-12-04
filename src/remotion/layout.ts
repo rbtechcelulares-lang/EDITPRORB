@@ -34,7 +34,8 @@ export function layoutDoFormato(formato: Formato, w: number, h: number, tipo: Ti
   const seg = areaSegura(formato, w, h);
   const larguraUtil = w - seg.esquerda - seg.direita;
   // o texto não pode descer até a faixa da legenda (nem até a interface do Reels)
-  const pisoLegenda = posicaoLegenda(formato, w, h).y - (formato === '16:9' ? 70 : 95);
+  const leg = posicaoLegenda(formato, w, h);
+  const pisoLegenda = leg.y - leg.fonte * 1.25 - 28; // cabe uma legenda de 2 linhas
   const piso = legenda ? pisoLegenda : h - seg.base;
   const folga = h * 0.012;
 
