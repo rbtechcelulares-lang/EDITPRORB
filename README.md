@@ -24,8 +24,11 @@ npm run dev            # http://localhost:3000
 | `ADMIN_USUARIO` | usuário do login admin |
 | `ADMIN_SENHA` | senha do login admin |
 | `SESSAO_SEGREDO` | (opcional) texto longo e aleatório para assinar o cookie de sessão |
-| `ANTHROPIC_API_KEY` | chave da API do Claude (agentes, etapa 5) |
-| `ELEVENLABS_API_KEY` | chave da API do ElevenLabs (narração, etapa 5) |
+| `ANTHROPIC_API_KEY` | chave da API do Claude (os 12 agentes e o chat de ajustes) |
+| `ANTHROPIC_MODEL` | opcional: modelo dos agentes (padrão `claude-opus-5-5`) |
+| `ELEVENLABS_API_KEY` | chave da API do ElevenLabs (voz com o tempo de cada palavra e alinhamento de áudio enviado) |
+| `ELEVENLABS_VOICE_ID` | opcional: id da voz (sem ele, usa a primeira voz da sua conta) |
+| `ELEVENLABS_MODEL_ID` | opcional: modelo de voz (padrão `eleven_multilingual_v2`) |
 | `BLOB_READ_WRITE_TOKEN` | opcional: Vercel Blob para guardar os arquivos enviados na nuvem (sem ele ficam no navegador) |
 
 3. Faça o deploy. Todas as páginas e rotas de API exigem login; sem `ADMIN_USUARIO`/`ADMIN_SENHA`
@@ -45,6 +48,11 @@ src/
   lib/sessao.ts        login: cookie assinado (HMAC) — roda no middleware Edge
   store/editor.ts      estado global (Zustand), salvo no localStorage, com desfazer/refazer
   store/acoes.ts       ações de menu, timeline e atalhos de teclado
+  store/montagem.ts    montagem ao vivo: orquestra os agentes, fila de ações, cursores, chat
+  lib/agentes-partes.ts contrato dos agentes: saídas (zod), trava por parte, ações, ajustes
+  lib/agentes-demo.ts  modo demonstração (sem chave do Claude)
+  lib/servidor/        Claude (agentes) e ElevenLabs (voz) — só no servidor
+  app/api/agentes/     POST /api/agentes/<etapa> · app/api/voz · app/api/status
   remotion/            composição do vídeo: cenas, personagens, texto cinético, cartões
   components/          interface: palco, timeline, camadas, código, movimento, biblioteca…
   middleware.ts        exige login em tudo, menos /login
@@ -56,8 +64,33 @@ src/
 2. ✅ Timeline funcional + sincronização JSON ↔ código ↔ painéis
 3. ✅ Biblioteca (upload de personagens, sons, trilha, narração, logo) + áudio no vídeo
 4. ✅ Componentes do Remotion completos (texto cinético no ritmo da voz, personagens com motion blur, cartões de loja, logo, transições)
-5. Agentes com Claude + ElevenLabs + montagem ao vivo com cursores
+5. ✅ Agentes com Claude + ElevenLabs + montagem ao vivo com cursores + chat de ajustes
 6. Exportação MP4 + preset RBTech
+
+## Agentes
+
+**Agentes → Gerar com agentes…** (ou o botão no topo) abre o briefing: do que é o vídeo, narração
+pronta (opcional), público, tom, duração e formato. A montagem segue esta ordem:
+
+1. **voz** escreve o roteiro (Claude) e gera o áudio com o tempo de cada palavra (ElevenLabs `with-timestamps`);
+2. **cenas** divide a fala em cenas pelos índices das palavras;
+3. **texto, personagem, interface, anim, física, som, luz, câmera e cor** trabalham em paralelo;
+4. **revisão** só lê, confere e termina com `revisão ok`.
+
+Cada agente é uma chamada ao Claude com saída estruturada (zod → JSON Schema) e só altera a sua parte
+do JSON: a função `restringir` (`src/lib/agentes-partes.ts`) descarta qualquer outra mudança.
+As respostas viram pequenas ações numa fila, aplicadas uma a uma com o cursor colorido de cada instância
+(`texto-04`, `som-03`…) na timeline e no palco. A montagem inteira é **um** passo de desfazer.
+
+O **chat de ajustes** (painel Agentes) entende pedidos como “deixa a cena 3 mais rápida”: o Claude
+escolhe os agentes e campos certos, o app valida cada alteração e a revisão confere no fim.
+
+Sem `ANTHROPIC_API_KEY`, tudo funciona em **modo demonstração** (regras simples, selo DEMO no painel).
+Se o Claude falhar num agente, aquele agente usa a versão automática e o log avisa.
+Pedidos que o modelo recusar seguem para outro modelo automaticamente (fallback do próprio servidor da API).
+
+Com `ELEVENLABS_API_KEY`, ao enviar uma narração própria o app pede o **alinhamento** do áudio com o
+texto (tempo real de cada palavra); sem a chave, o tempo é estimado.
 
 ## Atalhos
 
@@ -98,6 +131,6 @@ Usa `@remotion/renderer` com o Chrome Headless Shell (baixado pelo Remotion na p
 ## Testes
 
 ```bash
-npm test        # leitor do código e operações da timeline
+npm test        # leitor do código, operações da timeline e trava dos agentes
 npm run typecheck
 ```

@@ -23,6 +23,7 @@ import { corDoSom, SONS } from '@/lib/sons';
 import { timecode } from '@/lib/tempo';
 import { adicionarSomEm, alternarPlay, aplicarPersonagem, buscar, removerSelecao } from '@/store/acoes';
 import { type CamadaId, useEditor } from '@/store/editor';
+import { CursoresTimeline } from './Cursores';
 import { Miniatura } from './Miniatura';
 import { Icone } from './ui';
 import { Waveform } from './Waveform';
@@ -41,6 +42,11 @@ const TRILHAS: { id: string; nome: string; cor: string; altura: number; camada: 
   { id: 'efeitos', nome: 'Efeitos', cor: '#FB923C', altura: 24, camada: 'som' },
   { id: 'voz', nome: 'Voz', cor: '#A3E635', altura: 36, camada: null },
 ];
+
+/** topo de cada trilha dentro da área rolável (para os cursores dos agentes) */
+const TOPOS = Object.fromEntries(
+  TRILHAS.map((t, i) => [t.id, { topo: REGUA_H + TRILHAS.slice(0, i).reduce((s, x) => s + x.altura, 0), altura: t.altura }]),
+) as Record<'cenas' | 'personagem' | 'texto' | 'interface' | 'efeitos' | 'voz', { topo: number; altura: number }>;
 
 /* ───────────── arrasto e ímã ───────────── */
 
@@ -500,6 +506,7 @@ export function Timeline({ className = '' }: { className?: string }) {
               <div className="pointer-events-none absolute bottom-0 top-0 z-20 w-0.5 bg-[#22D3EE]" style={{ left: soltarEm * pps }} />
             )}
 
+            <CursoresTimeline pps={pps} topos={TOPOS} />
             <Playhead pps={pps} fps={fps} area={area} />
           </div>
         </div>

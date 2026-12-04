@@ -1,12 +1,14 @@
 'use client';
 
 /** Envio de arquivos para a biblioteca e prévia de som. */
-import { apagarDoNavegador, duracaoDoAudio, guardarArquivo, slug, urlParaTocar } from '@/lib/armazenamento';
+import { apagarDoNavegador, duracaoDoAudio, ehLocal, guardarArquivo, lerDoNavegador, slug, urlParaTocar } from '@/lib/armazenamento';
+import type { Palavra } from '@/lib/schema';
 import { ajustarDuracao } from '@/lib/operacoes';
 import { PERSONAGENS_EMBUTIDOS } from '@/remotion/personagens';
 import { SONS, TRILHAS_EMBUTIDAS } from '@/lib/sons';
 import { estimarPalavras } from '@/lib/voz';
 import { useEditor } from './editor';
+import { carregarServicos } from './montagem';
 
 const st = () => useEditor.getState();
 
@@ -79,8 +81,42 @@ export function semTrilha() {
 export async function enviarNarracao(f: File, texto?: string) {
   const url = await guardarArquivo(f);
   const dura = await duracaoDoAudio(await urlParaTocar(url));
-  aplicarNarracao(url, dura, texto ?? st().projeto.narracao.texto, null);
-  anotar(`enviou narração · ${dura.toFixed(1)} s`);
+  const t = texto ?? st().projeto.narracao.texto;
+  const reais = await alinharComElevenLabs(f, t);
+  aplicarNarracao(url, dura, t, null, reais ?? estimarPalavras(t, dura));
+  anotar(`enviou narração · ${dura.toFixed(1)} s${reais ? ` · ${reais.length} palavras alinhadas` : ''}`);
+}
+
+/**
+ * Tempo REAL de cada palavra (forced alignment do ElevenLabs), quando a chave está configurada.
+ * Sem chave ou se falhar, devolve null e o tempo é estimado pelo texto.
+ */
+async function alinharComElevenLabs(audio: Blob, texto: string): Promise<Palavra[] | null> {
+  if (!texto.trim()) return null;
+  const servicos = await carregarServicos();
+  if (!servicos.elevenlabs) return null;
+  try {
+    const form = new FormData();
+    form.append('arquivo', audio, (audio as File).name ?? 'narracao.mp3');
+    form.append('texto', texto);
+    const r = await fetch('/api/voz/alinhar', { method: 'POST', body: form });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.erro ?? r.status);
+    return Array.isArray(j.palavras) && j.palavras.length ? j.palavras : null;
+  } catch (e) {
+    anotar(`alinhamento falhou (${e instanceof Error ? e.message : e}) — tempo estimado`);
+    return null;
+  }
+}
+
+async function blobDoAudio(url: string): Promise<Blob | null> {
+  try {
+    if (ehLocal(url)) return await lerDoNavegador(url);
+    const r = await fetch(url);
+    return r.ok ? await r.blob() : null;
+  } catch {
+    return null;
+  }
 }
 
 export function aplicarNarracao(url: string | null, dura: number, texto: string, voz: string | null, palavras = estimarPalavras(texto, dura)) {
@@ -99,7 +135,9 @@ export async function realinharTexto(texto: string) {
   let dura = 0;
   if (p.narracao.arquivo) dura = await duracaoDoAudio(await urlParaTocar(p.narracao.arquivo));
   if (!dura) dura = p.cenas.reduce((m, c) => Math.max(m, c.em + c.dura), 0);
-  st().alterar((x) => ({ ...x, narracao: { ...x.narracao, texto, palavras: estimarPalavras(texto, dura) } }), { origem: 'painel' });
+  const audio = p.narracao.arquivo ? await blobDoAudio(p.narracao.arquivo) : null;
+  const reais = audio ? await alinharComElevenLabs(audio, texto) : null;
+  st().alterar((x) => ({ ...x, narracao: { ...x.narracao, texto, palavras: reais ?? estimarPalavras(texto, dura) } }), { origem: 'painel' });
 }
 
 export async function removerNarracao() {

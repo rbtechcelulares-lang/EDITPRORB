@@ -107,3 +107,18 @@ input[type='range'].slider::-moz-range-thumb {
 .pulsar {
   animation: pulsar 1.4s ease-in-out infinite;
 }
+
+/* cursores dos agentes (montagem ao vivo) */
+@keyframes cursor-entra {
+  from {
+    opacity: 0;
+    transform: translate(-6px, -6px) scale(0.8);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.cursor-agente {
+  animation: cursor-entra 0.25s ease-out;
+}

@@ -27,6 +27,8 @@ export interface EntradaLog {
   acao: string;
   /** cena afetada */
   cenaId?: string;
+  /** mensagem do chat (você / resposta dos agentes) ou aviso de erro */
+  tipo?: 'voce' | 'resposta' | 'erro';
 }
 
 export interface OpcoesAlteracao {

@@ -13,6 +13,7 @@ import { areaSegura, layoutDoFormato } from '@/remotion/layout';
 import { adicionarSomNoPlayhead, aplicarPersonagem } from '@/store/acoes';
 import { useEditor } from '@/store/editor';
 import { Painel } from './ui';
+import { CursoresPalco } from './Cursores';
 
 /** Palco: Remotion Player com o timecode da cena ("cena 01 · 00:00:03:13"). */
 export function Palco({ variante, className = '' }: { variante: 'studio' | 'prisma'; className?: string }) {
@@ -148,6 +149,7 @@ export function Palco({ variante, className = '' }: { variante: 'studio' | 'pris
             />
             <GuiaAreaSegura escala={escala} />
             <AlcaPersonagem escala={escala} />
+            <CursoresPalco />
             {soltando && (
               <div className="pointer-events-none absolute inset-0 grid place-items-center bg-[#22D3EE]/15 text-[12px] font-semibold text-white ring-2 ring-inset ring-[#22D3EE]">
                 <span className="rounded-full bg-black/70 px-3 py-1">solte para usar nesta cena</span>

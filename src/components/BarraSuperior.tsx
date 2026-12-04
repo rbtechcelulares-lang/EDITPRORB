@@ -14,7 +14,10 @@ import {
   novaCena,
   removerSelecao,
 } from '@/store/acoes';
+import { enviarSons, enviarTrilha } from '@/store/ativos';
 import { useCenaSelecionada, useEditor } from '@/store/editor';
+import { abrirGerar, useMontagem } from '@/store/montagem';
+import { GerarAgentes } from './GerarAgentes';
 import { Icone } from './ui';
 
 interface ItemMenu {
@@ -40,6 +43,11 @@ export function BarraSuperior() {
   const [aviso, setAviso] = useState<string | null>(null);
   const [verAtalhos, setVerAtalhos] = useState(false);
   const arquivo = useRef<HTMLInputElement>(null);
+  const sons = useRef<HTMLInputElement>(null);
+  const trilha = useRef<HTMLInputElement>(null);
+  const ocupado = useMontagem((s) => s.gerando || s.ajustando);
+  const acoesAgentes = useMontagem((s) => s.acoes);
+  const agentesProntos = useEditor((s) => AGENTES.filter((a) => (s.progresso[a.id] ?? 0) >= 100).length);
 
   function avisar(msg: string) {
     setAviso(msg);
@@ -72,7 +80,6 @@ export function BarraSuperior() {
   }
 
   const setFormato = (formato: Formato) => st().atualizarProjeto((p) => ({ ...p, formato }));
-  const etapa = (n: number) => ({ desabilitado: true, dica: `chega na etapa ${n}` });
 
   const menus: { nome: string; itens: ItemMenu[] }[] = [
     {
@@ -146,7 +153,8 @@ export function BarraSuperior() {
       nome: 'Som',
       itens: [
         { rotulo: 'Adicionar efeito no playhead', acao: () => adicionarSomNoPlayhead() },
-        { rotulo: 'Enviar som / trilha…', ...etapa(3) },
+        { rotulo: 'Enviar efeitos sonoros…', acao: () => sons.current?.click() },
+        { rotulo: 'Enviar trilha…', acao: () => trilha.current?.click() },
         { separador: true },
         {
           rotulo: 'Ducking da trilha sob a voz',
@@ -158,8 +166,11 @@ export function BarraSuperior() {
     {
       nome: 'Agentes',
       itens: [
-        { rotulo: 'Gerar com agentes…', ...etapa(5) },
-        { rotulo: 'Chat de ajustes', ...etapa(5) },
+        { rotulo: 'Gerar com agentes…', desabilitado: ocupado, acao: abrirGerar },
+        {
+          rotulo: 'Chat de ajustes',
+          acao: () => document.querySelector<HTMLInputElement>('input[aria-label="Pedido de ajuste"]')?.focus(),
+        },
       ],
     },
     {
@@ -197,6 +208,9 @@ export function BarraSuperior() {
         {montando ? (
           <span className="flex items-center gap-1.5 text-[#A3E635]">
             <span className="pulsar h-1.5 w-1.5 rounded-full bg-[#A3E635]" /> montando ao vivo
+            <span className="num text-st-sutil" data-status-montagem>
+              · {agentesProntos}/12 agentes · {acoesAgentes} ações
+            </span>
           </span>
         ) : (
           <span className="whitespace-nowrap text-st-sutil">
@@ -218,6 +232,14 @@ export function BarraSuperior() {
         ))}
       </div>
 
+      <button
+        onClick={abrirGerar}
+        disabled={ocupado}
+        title="Gerar um vídeo novo com os 12 agentes"
+        className="flex h-7 items-center gap-1.5 rounded-md border border-ui-acento px-2.5 text-[12px] font-semibold text-st-texto hover:bg-ui-painel2 disabled:opacity-50"
+      >
+        <Icone nome="brilho" /> <span className="hidden lg:inline">Gerar com agentes</span>
+      </button>
       <button
         onClick={async () => {
           await navigator.clipboard?.writeText(window.location.origin);
@@ -246,7 +268,32 @@ export function BarraSuperior() {
         }}
       />
 
+      <input
+        ref={sons}
+        type="file"
+        accept="audio/*"
+        multiple
+        className="hidden"
+        onChange={(e) => {
+          const fs = Array.from(e.target.files ?? []);
+          if (fs.length) enviarSons(fs).then(() => avisar(`${fs.length} som(ns) na biblioteca`));
+          e.target.value = '';
+        }}
+      />
+      <input
+        ref={trilha}
+        type="file"
+        accept="audio/*"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) enviarTrilha(f).then(() => avisar('Trilha trocada'));
+          e.target.value = '';
+        }}
+      />
+
       {verAtalhos && <Atalhos fechar={() => setVerAtalhos(false)} />}
+      <GerarAgentes />
 
       {aviso && (
         <div className="absolute right-3 top-12 rounded-lg border border-ui-borda bg-ui-painel2 px-3 py-2 text-[12px] text-st-texto shadow-xl">
