@@ -4,7 +4,8 @@ import type { Projeto } from '@/lib/schema';
 import { CenaView } from './CenaView';
 
 /** Composição raiz: cada cena é uma <Sequence> no seu tempo (em/dura). */
-export const Comercial: React.FC<{ projeto: Projeto }> = ({ projeto }) => {
+/** `ocultas` só existe no editor (olhinho das camadas); a exportação não passa. */
+export const Comercial: React.FC<{ projeto: Projeto; ocultas?: string[] }> = ({ projeto, ocultas }) => {
   const { fps } = useVideoConfig();
   return (
     <AbsoluteFill style={{ background: '#000' }}>
@@ -15,7 +16,7 @@ export const Comercial: React.FC<{ projeto: Projeto }> = ({ projeto }) => {
           durationInFrames={Math.max(1, Math.round(c.dura * fps))}
           name={`${c.id} · ${c.nome}`}
         >
-          <CenaView cena={c} projeto={projeto} />
+          <CenaView cena={c} projeto={projeto} ocultas={ocultas} />
         </Sequence>
       ))}
     </AbsoluteFill>

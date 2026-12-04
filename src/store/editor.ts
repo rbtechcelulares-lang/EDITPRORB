@@ -11,6 +11,15 @@ export type Modo = 'studio' | 'prisma';
 export type CamadaId = 'fundo' | 'personagem' | 'texto' | 'interface' | 'som';
 export type Status = 'salvo' | 'montando' | 'exportando';
 
+/** Quem fez a última mudança — o painel de código usa isso para não se reescrever enquanto você digita. */
+export type Origem = 'codigo' | 'painel' | 'timeline' | 'palco' | 'menu' | 'agente' | 'historico' | 'arquivo';
+
+export type TrilhaClipe = 'cenas' | 'personagem' | 'texto' | 'interface';
+export type Selecao =
+  | { tipo: 'som'; cenaId: string; indice: number }
+  | { tipo: 'clipe'; trilha: TrilhaClipe; cenaId: string }
+  | null;
+
 export interface EntradaLog {
   id: number;
   /** id com instância: "som-03", "cenas-01" */
@@ -20,27 +29,68 @@ export interface EntradaLog {
   cenaId?: string;
 }
 
+export interface OpcoesAlteracao {
+  origem?: Origem;
+  /**
+   * Mudanças seguidas com a mesma chave viram UM passo de desfazer
+   * (arrastar um slider, digitar no código). Chaves "gesto:…" juntam o arrasto inteiro.
+   */
+  chave?: string;
+}
+
+const LIMITE_HISTORICO = 150;
+const JANELA_JUNTAR_MS = 1200;
+
 interface EstadoEditor {
   projeto: Projeto;
   modo: Modo;
   /** quadro atual do player */
   frame: number;
   tocando: boolean;
+  /** velocidade de reprodução (J/K/L): -4 … 4 */
+  velocidade: number;
   cenaSelecionadaId: string;
   camadaSelecionada: CamadaId;
+  selecao: Selecao;
+  /** camadas escondidas no preview (não afeta a exportação) */
+  ocultas: CamadaId[];
+  /** camadas travadas: não dá para arrastar nem editar */
+  travadas: CamadaId[];
+  /** 1 = timeline inteira cabe na tela */
+  zoomTimeline: number;
   status: Status;
   log: EntradaLog[];
   progresso: Record<AgenteId, number>;
   salvoEm: number;
 
+  origem: Origem;
+  /** sobe a cada mudança do projeto */
+  versao: number;
+  passado: Projeto[];
+  futuro: Projeto[];
+  ultimaChave: string | null;
+  ultimoTempo: number;
+
   setModo: (m: Modo) => void;
   setFrame: (f: number) => void;
   setTocando: (t: boolean) => void;
+  setVelocidade: (v: number) => void;
   selecionarCena: (id: string) => void;
   selecionarCamada: (c: CamadaId) => void;
-  atualizarProjeto: (fn: (p: Projeto) => Projeto) => void;
-  atualizarCena: (id: string, patch: Partial<Cena>) => void;
-  atualizarMovimento: (id: string, patch: Partial<Movimento>) => void;
+  selecionar: (s: Selecao) => void;
+  setZoomTimeline: (z: number) => void;
+  alternarOculta: (c: CamadaId) => void;
+  alternarTravada: (c: CamadaId) => void;
+
+  /** Toda mudança no projeto passa por aqui (histórico + origem). */
+  alterar: (fn: (p: Projeto) => Projeto, opcoes?: OpcoesAlteracao) => void;
+  desfazer: () => void;
+  refazer: () => void;
+
+  atualizarProjeto: (fn: (p: Projeto) => Projeto, chave?: string) => void;
+  atualizarCena: (id: string, patch: Partial<Cena>, opcoes?: OpcoesAlteracao) => void;
+  atualizarMovimento: (id: string, patch: Partial<Movimento>, opcoes?: OpcoesAlteracao) => void;
+  aplicarDoCodigo: (p: Projeto) => void;
   carregarProjeto: (p: Projeto) => void;
   restaurarExemplo: () => void;
 }
@@ -67,22 +117,43 @@ function logDoExemplo(): EntradaLog[] {
   return e.map((x, i) => ({ ...x, id: i + 1 }));
 }
 
-const progressoCheio = () =>
-  Object.fromEntries(AGENTES.map((a) => [a.id, 100])) as Record<AgenteId, number>;
+const progressoCheio = () => Object.fromEntries(AGENTES.map((a) => [a.id, 100])) as Record<AgenteId, number>;
+
+/** Depois de desfazer/carregar, a seleção pode apontar para algo que não existe mais. */
+function saneada(projeto: Projeto, cenaId: string, selecao: Selecao) {
+  const existe = projeto.cenas.some((c) => c.id === cenaId);
+  let sel = selecao;
+  if (sel) {
+    const c = projeto.cenas.find((x) => x.id === sel!.cenaId);
+    if (!c || (sel.tipo === 'som' && !c.sons[sel.indice])) sel = null;
+  }
+  return { cenaSelecionadaId: existe ? cenaId : projeto.cenas[0]?.id ?? '', selecao: sel };
+}
 
 export const useEditor = create<EstadoEditor>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       projeto: projetoExemplo(),
       modo: 'studio',
       frame: 0,
       tocando: false,
+      velocidade: 1,
       cenaSelecionadaId: 's1',
       camadaSelecionada: 'personagem',
+      selecao: null,
+      ocultas: [],
+      travadas: [],
+      zoomTimeline: 1,
       status: 'salvo',
       log: logDoExemplo(),
       progresso: progressoCheio(),
       salvoEm: Date.now(),
+      origem: 'arquivo',
+      versao: 0,
+      passado: [],
+      futuro: [],
+      ultimaChave: null,
+      ultimoTempo: 0,
 
       setModo: (modo) => set({ modo }),
       // a cena selecionada acompanha o playhead
@@ -92,26 +163,90 @@ export const useEditor = create<EstadoEditor>()(
           return id && id !== s.cenaSelecionadaId ? { frame, cenaSelecionadaId: id } : { frame };
         }),
       setTocando: (tocando) => set({ tocando }),
+      setVelocidade: (velocidade) => set({ velocidade }),
       selecionarCena: (cenaSelecionadaId) => set({ cenaSelecionadaId }),
       selecionarCamada: (camadaSelecionada) => set({ camadaSelecionada }),
-      atualizarProjeto: (fn) => set((s) => ({ projeto: fn(s.projeto), salvoEm: Date.now() })),
-      atualizarCena: (id, patch) =>
-        set((s) => ({
-          projeto: { ...s.projeto, cenas: s.projeto.cenas.map((c) => (c.id === id ? { ...c, ...patch } : c)) },
-          salvoEm: Date.now(),
-        })),
-      atualizarMovimento: (id, patch) =>
-        set((s) => ({
-          projeto: {
-            ...s.projeto,
-            cenas: s.projeto.cenas.map((c) => (c.id === id ? { ...c, movimento: { ...c.movimento, ...patch } } : c)),
-          },
-          salvoEm: Date.now(),
-        })),
-      carregarProjeto: (projeto) =>
-        set({ projeto, cenaSelecionadaId: projeto.cenas[0]?.id ?? '', frame: 0, salvoEm: Date.now() }),
-      restaurarExemplo: () =>
-        set({ projeto: projetoExemplo(), cenaSelecionadaId: 's1', frame: 0, log: logDoExemplo(), salvoEm: Date.now() }),
+      selecionar: (selecao) => set(selecao ? { selecao, cenaSelecionadaId: selecao.cenaId } : { selecao }),
+      setZoomTimeline: (z) => set({ zoomTimeline: Math.min(40, Math.max(1, z)) }),
+      alternarOculta: (c) => set((s) => ({ ocultas: s.ocultas.includes(c) ? s.ocultas.filter((x) => x !== c) : [...s.ocultas, c] })),
+      alternarTravada: (c) => set((s) => ({ travadas: s.travadas.includes(c) ? s.travadas.filter((x) => x !== c) : [...s.travadas, c] })),
+
+      alterar: (fn, { origem = 'painel', chave } = {}) =>
+        set((s) => {
+          const novo = fn(s.projeto);
+          if (novo === s.projeto) return {};
+          const agora = Date.now();
+          const juntar =
+            !!chave && chave === s.ultimaChave && (chave.startsWith('gesto:') || agora - s.ultimoTempo < JANELA_JUNTAR_MS);
+          return {
+            projeto: novo,
+            passado: juntar ? s.passado : [...s.passado, s.projeto].slice(-LIMITE_HISTORICO),
+            futuro: [],
+            origem,
+            versao: s.versao + 1,
+            salvoEm: agora,
+            ultimaChave: chave ?? null,
+            ultimoTempo: agora,
+            ...saneada(novo, s.cenaSelecionadaId, s.selecao),
+          };
+        }),
+
+      desfazer: () =>
+        set((s) => {
+          const anterior = s.passado[s.passado.length - 1];
+          if (!anterior) return {};
+          return {
+            projeto: anterior,
+            passado: s.passado.slice(0, -1),
+            futuro: [s.projeto, ...s.futuro].slice(0, LIMITE_HISTORICO),
+            origem: 'historico',
+            versao: s.versao + 1,
+            salvoEm: Date.now(),
+            ultimaChave: null,
+            ...saneada(anterior, s.cenaSelecionadaId, s.selecao),
+          };
+        }),
+
+      refazer: () =>
+        set((s) => {
+          const [proximo, ...resto] = s.futuro;
+          if (!proximo) return {};
+          return {
+            projeto: proximo,
+            passado: [...s.passado, s.projeto].slice(-LIMITE_HISTORICO),
+            futuro: resto,
+            origem: 'historico',
+            versao: s.versao + 1,
+            salvoEm: Date.now(),
+            ultimaChave: null,
+            ...saneada(proximo, s.cenaSelecionadaId, s.selecao),
+          };
+        }),
+
+      atualizarProjeto: (fn, chave) => get().alterar(fn, { origem: 'painel', chave }),
+      atualizarCena: (id, patch, opcoes) =>
+        get().alterar((p) => ({ ...p, cenas: p.cenas.map((c) => (c.id === id ? { ...c, ...patch } : c)) }), {
+          origem: 'painel',
+          chave: `cena:${id}:${Object.keys(patch).join(',')}`,
+          ...opcoes,
+        }),
+      atualizarMovimento: (id, patch, opcoes) =>
+        get().alterar(
+          (p) => ({
+            ...p,
+            cenas: p.cenas.map((c) => (c.id === id ? { ...c, movimento: { ...c.movimento, ...patch } } : c)),
+          }),
+          { origem: 'painel', chave: `mov:${id}:${Object.keys(patch).join(',')}`, ...opcoes },
+        ),
+      aplicarDoCodigo: (p) => get().alterar(() => p, { origem: 'codigo', chave: 'codigo' }),
+      carregarProjeto: (projeto) => {
+        get().alterar(() => projeto, { origem: 'arquivo' });
+        set({ cenaSelecionadaId: projeto.cenas[0]?.id ?? '', selecao: null, frame: 0 });
+      },
+      restaurarExemplo: () => {
+        get().alterar(() => projetoExemplo(), { origem: 'arquivo' });
+        set({ cenaSelecionadaId: 's1', selecao: null, frame: 0, log: logDoExemplo() });
+      },
     }),
     {
       name: 'motion-studio:v1',
@@ -135,3 +270,10 @@ export const useEditor = create<EstadoEditor>()(
 export function useCenaSelecionada(): Cena | undefined {
   return useEditor((s) => s.projeto.cenas.find((c) => c.id === s.cenaSelecionadaId) ?? s.projeto.cenas[0]);
 }
+
+export const CAMADA_DA_TRILHA: Record<TrilhaClipe, CamadaId | null> = {
+  cenas: null,
+  personagem: 'personagem',
+  texto: 'texto',
+  interface: 'interface',
+};

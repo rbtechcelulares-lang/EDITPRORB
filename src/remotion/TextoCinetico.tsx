@@ -25,7 +25,7 @@ export const TextoCinetico: React.FC<{ cena: Cena; layout: LayoutCena; cores: Co
   const gigante = a.estilo === 'gigante' || palavras.length === 1;
   const L = layout.texto;
   const tamanho = gigante ? L.fonte * 2.1 : palavras.length > 6 ? L.fonte * 0.82 : L.fonte;
-  const inicio = Math.round(0.3 * fps);
+  const inicio = 0; // o atraso vem da janela do texto (cena.janelas.texto.de)
   const passo = a.estilo === 'linha' ? 0 : Math.round(0.085 * fps);
 
   // máquina de escrever: quantas letras já apareceram

@@ -38,9 +38,12 @@ As chaves de API ficam só no servidor (rotas `/api/*`), nunca vão para o naveg
 src/
   lib/schema.ts        modelo de dados (fonte única da verdade) validado com zod
   lib/dsl.ts           JSON → código do COMERCIAL.TSX
+  lib/dsl-leitura.ts   código → JSON (leitor próprio, sem eval, erros com linha)
+  lib/operacoes.ts     edições da timeline (mover, aparar, dividir, duplicar, sons)
   lib/exemplo.ts       projeto de exemplo (3 cenas presas à voz)
   lib/sessao.ts        login: cookie assinado (HMAC) — roda no middleware Edge
-  store/editor.ts      estado global (Zustand), salvo no localStorage
+  store/editor.ts      estado global (Zustand), salvo no localStorage, com desfazer/refazer
+  store/acoes.ts       ações de menu, timeline e atalhos de teclado
   remotion/            composição do vídeo: cenas, personagens, texto cinético, cartões
   components/          interface: palco, timeline, camadas, código, movimento, biblioteca…
   middleware.ts        exige login em tudo, menos /login
@@ -49,8 +52,32 @@ src/
 ## Etapas
 
 1. ✅ Layout dos dois modos (Studio e Prisma) + modelo de dados + Player tocando o exemplo · login admin
-2. Timeline funcional + sincronização JSON ↔ código ↔ painéis
+2. ✅ Timeline funcional + sincronização JSON ↔ código ↔ painéis
 3. Biblioteca (upload de personagens, sons, trilha, narração, logo)
 4. Componentes do Remotion completos (texto cinético, personagens, cartões, transições)
 5. Agentes com Claude + ElevenLabs + montagem ao vivo com cursores
 6. Exportação MP4 + preset RBTech
+
+## Atalhos
+
+| Tecla | Faz |
+| --- | --- |
+| Espaço | tocar / pausar |
+| J · K · L | trás · pausa · frente (de novo = 2x, 4x) |
+| ← → | 1 quadro (⇧ = 1 segundo) |
+| ↑ ↓ | cena anterior / próxima |
+| S | dividir a cena no playhead |
+| Delete | apagar o selecionado |
+| ⌘/Ctrl Z · ⇧⌘/Ctrl Z | desfazer · refazer |
+| ⌘/Ctrl D | duplicar cena |
+| Ctrl + rolagem · + − · 0 | zoom da timeline |
+
+Na timeline, arraste clipes e bordas (o ímã gruda nas palavras da voz, no playhead e nas bordas das cenas; Alt desliga).
+Arraste sons e personagens da biblioteca para a timeline ou o palco.
+
+## Testes
+
+```bash
+npm test        # leitor do código e operações da timeline
+npm run typecheck
+```

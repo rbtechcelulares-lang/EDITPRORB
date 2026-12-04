@@ -1,4 +1,4 @@
-import type { Cena, Movimento, Palavra, Projeto } from './schema';
+import { type Cena, JANELAS_PADRAO, type Movimento, type Palavra, type Projeto } from './schema';
 
 export const MOVIMENTO_PADRAO: Movimento = {
   preset: 'pop',
@@ -27,6 +27,11 @@ export function novaCena(parcial: Partial<Cena> & Pick<Cena, 'id' | 'em' | 'dura
     transicao: { tipo: 'corte', dura: 0, cor: null },
     luz: { glow: 0.3, sombra: 0.5, brilho: false },
     sons: [],
+    janelas: {
+      personagem: { ...JANELAS_PADRAO.personagem },
+      texto: { ...JANELAS_PADRAO.texto },
+      interface: { ...JANELAS_PADRAO.interface },
+    },
     ...parcial,
   };
 }

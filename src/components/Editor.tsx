@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect } from 'react';
-import { tocarOuPausar } from '@/lib/player';
+import { instalarAtalhos } from '@/store/acoes';
 import { useEditor } from '@/store/editor';
 import { AgentesLog } from './AgentesLog';
 import { AgentesProgresso } from './AgentesProgresso';
@@ -17,24 +17,8 @@ import { Timeline } from './Timeline';
 /** Raiz do editor: escolhe o modo (Studio ou Prisma) pelo menu Exibir. */
 export default function Editor() {
   const modo = useEditor((s) => s.modo);
-  useAtalhos();
+  useEffect(() => instalarAtalhos(), []);
   return modo === 'prisma' ? <LayoutPrisma /> : <LayoutStudio />;
-}
-
-/** Atalhos básicos (os demais — J/K/L, setas por quadro, desfazer — chegam na etapa 2). */
-function useAtalhos() {
-  useEffect(() => {
-    const aoTeclar = (e: KeyboardEvent) => {
-      const alvo = e.target as HTMLElement;
-      if (alvo.closest('input, textarea, select, [contenteditable], .monaco-editor')) return;
-      if (e.code === 'Space') {
-        e.preventDefault();
-        tocarOuPausar();
-      }
-    };
-    window.addEventListener('keydown', aoTeclar);
-    return () => window.removeEventListener('keydown', aoTeclar);
-  }, []);
 }
 
 /** Modo Studio: tela larga, tema escuro roxo. */

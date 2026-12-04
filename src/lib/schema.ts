@@ -137,6 +137,24 @@ export const SomSchema = z.object({
 });
 export type Som = z.infer<typeof SomSchema>;
 
+/**
+ * Janela de tempo de um elemento DENTRO da cena, em segundos a partir do início da cena.
+ * `ate: null` = até o fim da cena.
+ */
+export const JanelaSchema = z.object({
+  de: z.number().min(0),
+  ate: z.number().min(0).nullable(),
+});
+export type Janela = z.infer<typeof JanelaSchema>;
+
+export const JANELAS_PADRAO = {
+  personagem: { de: 0, ate: null },
+  texto: { de: 0.3, ate: null },
+  interface: { de: 0.4, ate: null },
+} as const satisfies Record<string, Janela>;
+
+export type ElementoComJanela = keyof typeof JANELAS_PADRAO;
+
 /** "claro" | "escuro" | cor sólida em hex */
 export const FundoSchema = z.union([z.literal('claro'), z.literal('escuro'), Hex]);
 export type Fundo = z.infer<typeof FundoSchema>;
@@ -160,6 +178,18 @@ export const CenaSchema = z.object({
   transicao: TransicaoSchema,
   luz: LuzSchema,
   sons: z.array(SomSchema),
+  /** quando personagem, texto e interface aparecem dentro da cena */
+  janelas: z
+    .object({
+      personagem: JanelaSchema.default({ ...JANELAS_PADRAO.personagem }),
+      texto: JanelaSchema.default({ ...JANELAS_PADRAO.texto }),
+      interface: JanelaSchema.default({ ...JANELAS_PADRAO.interface }),
+    })
+    .default({
+      personagem: { ...JANELAS_PADRAO.personagem },
+      texto: { ...JANELAS_PADRAO.texto },
+      interface: { ...JANELAS_PADRAO.interface },
+    }),
 });
 export type Cena = z.infer<typeof CenaSchema>;
 
@@ -217,6 +247,14 @@ export function palavrasDoTexto(texto: string): { palavra: string; destaque: boo
     }
   }
   return saida;
+}
+
+/** Janela efetiva (em segundos dentro da cena), sempre dentro de [0, dura]. */
+export function janelaEfetiva(cena: Cena, elemento: ElementoComJanela): { de: number; ate: number } {
+  const j = cena.janelas[elemento];
+  const ate = Math.min(cena.dura, j.ate ?? cena.dura);
+  const de = Math.max(0, Math.min(j.de, ate - 0.05));
+  return { de, ate };
 }
 
 export function textoSemMarcas(texto: string): string {

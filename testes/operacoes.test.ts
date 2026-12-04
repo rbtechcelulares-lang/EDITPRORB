@@ -1,0 +1,88 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { projetoExemplo } from '../src/lib/exemplo';
+import {
+  adicionarSom,
+  atualizarSom,
+  dividirCena,
+  duplicarCena,
+  excluirCena,
+  moverCena,
+  moverJanela,
+  redimensionarCena,
+} from '../src/lib/operacoes';
+import { duracaoTotal, ProjetoSchema } from '../src/lib/schema';
+
+const ex = projetoExemplo();
+const cena = (p: typeof ex, id: string) => p.cenas.find((c) => c.id === id)!;
+
+test('roll edit: borda entre s1 e s2 move as duas, o total não muda', () => {
+  const p = redimensionarCena(ex, 's1', 'fim', 4.0);
+  assert.equal(cena(p, 's1').dura, 4.0);
+  assert.equal(cena(p, 's2').em, 4.0);
+  assert.equal(cena(p, 's2').dura, 3.1);
+  assert.equal(duracaoTotal(p), duracaoTotal(ex));
+  // o whoosh (3.45) agora cai dentro da s1
+  assert.ok(cena(p, 's1').sons.some((s) => s.nome === 'whoosh-1'));
+  assert.ok(ProjetoSchema.safeParse(p).success);
+});
+
+test('roll respeita a duração mínima da vizinha', () => {
+  const p = redimensionarCena(ex, 's1', 'fim', 99);
+  assert.equal(cena(p, 's2').dura, 0.2);
+});
+
+test('última cena estica sem limite; primeira não passa de 0', () => {
+  assert.equal(cena(redimensionarCena(ex, 's3', 'fim', 12), 's3').dura, 4.9);
+  assert.equal(cena(redimensionarCena(ex, 's1', 'inicio', -3), 's1').em, 0);
+});
+
+test('mover cena não invade as vizinhas e leva os sons junto', () => {
+  // cenas coladas: não há espaço para mover
+  assert.equal(moverCena(ex, 's2', 5), ex);
+  // abre espaço e move
+  const p = moverCena(redimensionarCena(ex, 's3', 'fim', 12), 's3', 8);
+  assert.equal(cena(p, 's3').em, 8);
+  assert.equal(cena(p, 's3').sons[0].tempo, 8);
+});
+
+test('excluir cena: a anterior cobre o tempo, sem buraco', () => {
+  const p = excluirCena(ex, 's2');
+  assert.equal(p.cenas.length, 2);
+  assert.equal(cena(p, 's1').dura, 7.1);
+  assert.equal(duracaoTotal(p), duracaoTotal(ex));
+  const q = excluirCena(ex, 's1');
+  assert.equal(cena(q, 's2').em, 0);
+});
+
+test('dividir no playhead cria a cena seguinte e reparte os sons', () => {
+  const { projeto, id } = dividirCena(ex, 's2', 5.5);
+  assert.equal(id, 's4');
+  assert.equal(cena(projeto, 's2').dura, 2.05);
+  assert.equal(cena(projeto, 's4').em, 5.5);
+  assert.deepEqual(cena(projeto, 's4').sons.map((s) => s.nome), ['ding-1', 'brilho-1']);
+  assert.equal(dividirCena(ex, 's2', 3.5).id, null); // perto demais da borda
+});
+
+test('duplicar empurra as cenas seguintes', () => {
+  const { projeto, id } = duplicarCena(ex, 's1');
+  assert.equal(cena(projeto, id).em, 3.45);
+  assert.equal(cena(projeto, 's2').em, 6.9);
+  assert.equal(Math.round(duracaoTotal(projeto) * 100) / 100, 13.95);
+  assert.ok(ProjetoSchema.safeParse(projeto).success);
+});
+
+test('janela do texto anda dentro da cena', () => {
+  const p = moverJanela(ex, 's1', 'texto', 10);
+  const j = cena(p, 's1').janelas.texto;
+  assert.equal(j.ate, null);
+  assert.equal(j.de, 0.3);
+});
+
+test('som muda de cena quando arrastado para outro tempo', () => {
+  const { projeto, local } = adicionarSom(ex, 'ding-1', 2.0);
+  assert.equal(local?.cenaId, 's1');
+  const r = atualizarSom(projeto, local!, { tempo: 8.0 });
+  assert.equal(r.local?.cenaId, 's3');
+  assert.equal(cena(r.projeto, 's3').sons[r.local!.indice].tempo, 8);
+});

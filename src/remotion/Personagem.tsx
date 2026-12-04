@@ -11,19 +11,21 @@ const clamp = { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' } as const;
  * Personagem da cena: entrada pelo preset de movimento (com mola e squash & stretch),
  * estado contínuo (quicar, balançar, tremer, tonto, dormir, comemorar) e saída.
  */
-export const Personagem: React.FC<{ cena: Cena; projeto: Projeto; layout: LayoutCena; cores: CoresCena }> = ({
-  cena,
-  projeto,
-  layout,
-  cores,
-}) => {
+export const Personagem: React.FC<{
+  cena: Cena;
+  projeto: Projeto;
+  layout: LayoutCena;
+  cores: CoresCena;
+  /** quanto tempo o personagem fica em cena (s) — a janela dele */
+  duracao: number;
+}> = ({ cena, projeto, layout, cores, duracao }) => {
   const frame = useCurrentFrame();
   const { fps, width, height } = useVideoConfig();
   if (!cena.personagem) return null;
 
   const m = cena.movimento;
   const { cx, cy, tam } = layout.personagem;
-  const total = Math.round(cena.dura * fps);
+  const total = Math.max(1, Math.round(duracao * fps));
   const dEntrada = Math.round(0.75 * fps);
   const ease = Easing.bezier(...m.easing);
   const molaCfg = { stiffness: m.mola.rigidez, damping: m.mola.amortecimento, mass: 1 };

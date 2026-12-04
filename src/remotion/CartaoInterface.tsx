@@ -16,8 +16,7 @@ export const CartaoInterface: React.FC<{ cena: Cena; layout: LayoutCena; cores: 
   if (!info) return null;
 
   const u = layout.interface.escala; // 1 = escala base 1080p
-  const atraso = Math.round(0.4 * fps);
-  const f = frame - atraso;
+  const f = frame; // o atraso vem da janela da interface (cena.janelas.interface.de)
   const s = spring({ frame: f, fps, config: { damping: 12, stiffness: 150 } });
   const flutua = Math.sin((frame / fps) * 2.2) * 8 * u;
   const p = (dur: number, depois = 0) =>

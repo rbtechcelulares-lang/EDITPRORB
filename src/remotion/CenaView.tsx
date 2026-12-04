@@ -1,6 +1,6 @@
 import React from 'react';
-import { AbsoluteFill, Easing, interpolate, random, useCurrentFrame, useVideoConfig } from 'remotion';
-import type { Cena, Projeto } from '@/lib/schema';
+import { AbsoluteFill, Easing, interpolate, random, Sequence, useCurrentFrame, useVideoConfig } from 'remotion';
+import { type Cena, janelaEfetiva, type Projeto } from '@/lib/schema';
 import { CartaoInterface } from './CartaoInterface';
 import { coresDaCena } from './cores';
 import { Fundo } from './Fundo';
@@ -11,12 +11,40 @@ import { TextoCinetico } from './TextoCinetico';
 const clamp = { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' } as const;
 
 /** Uma cena completa: fundo, câmera (zoom/pan), personagem, cartão, texto, luz e transição de entrada. */
-export const CenaView: React.FC<{ cena: Cena; projeto: Projeto }> = ({ cena, projeto }) => {
+/** Elemento que só aparece dentro da sua janela de tempo; some suave se sair antes do fim da cena. */
+function Janela({ de, ate, fimDaCena, nome, children }: { de: number; ate: number; fimDaCena: number; nome: string; children: React.ReactNode }) {
+  const { fps } = useVideoConfig();
+  const dur = Math.max(1, Math.round((ate - de) * fps));
+  return (
+    <Sequence from={Math.round(de * fps)} durationInFrames={dur} layout="none" name={nome}>
+      {ate < fimDaCena - 0.01 ? <SaidaSuave dur={dur}>{children}</SaidaSuave> : children}
+    </Sequence>
+  );
+}
+
+function SaidaSuave({ dur, children }: { dur: number; children: React.ReactNode }) {
+  const f = useCurrentFrame();
+  return <AbsoluteFill style={{ opacity: interpolate(f, [dur - 6, dur], [1, 0], clamp) }}>{children}</AbsoluteFill>;
+}
+
+/** Fundo "transparente" (xadrez) quando a camada de fundo está oculta no editor. */
+const XADREZ: React.CSSProperties = {
+  backgroundColor: '#E9E7F0',
+  backgroundImage:
+    'linear-gradient(45deg, #D6D3E0 25%, transparent 25%), linear-gradient(-45deg, #D6D3E0 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #D6D3E0 75%), linear-gradient(-45deg, transparent 75%, #D6D3E0 75%)',
+  backgroundSize: '64px 64px',
+  backgroundPosition: '0 0, 0 32px, 32px -32px, -32px 0',
+};
+
+export const CenaView: React.FC<{ cena: Cena; projeto: Projeto; ocultas?: string[] }> = ({ cena, projeto, ocultas = [] }) => {
   const frame = useCurrentFrame();
   const { fps, width, height } = useVideoConfig();
   const layout = layoutDoFormato(projeto.formato, width, height);
   const cores = coresDaCena(cena, projeto.paleta);
   const total = Math.max(1, Math.round(cena.dura * fps));
+  const jp = janelaEfetiva(cena, 'personagem');
+  const jt = janelaEfetiva(cena, 'texto');
+  const ji = janelaEfetiva(cena, 'interface');
 
   // câmera: zoom e pan ao longo da cena
   const pc = interpolate(frame, [0, total], [0, 1], { ...clamp, easing: Easing.bezier(0.45, 0, 0.55, 1) });
@@ -59,11 +87,25 @@ export const CenaView: React.FC<{ cena: Cena; projeto: Projeto }> = ({ cena, pro
           opacity: opT,
         }}
       >
-        <Fundo cena={cena} paleta={projeto.paleta} cores={cores} />
-        {cena.luz.brilho && <Brilhos frame={frame} layout={layout} cor={cores.escuro ? '#FFFFFF' : cores.destaque} />}
-        <Personagem cena={cena} projeto={projeto} layout={layout} cores={cores} />
-        <CartaoInterface cena={cena} layout={layout} cores={cores} />
-        <TextoCinetico cena={cena} layout={layout} cores={cores} fonte={projeto.fontes.titulo} />
+        {ocultas.includes('fundo') ? <AbsoluteFill style={XADREZ} /> : <Fundo cena={cena} paleta={projeto.paleta} cores={cores} />}
+        {cena.luz.brilho && !ocultas.includes('personagem') && (
+          <Brilhos frame={frame} layout={layout} cor={cores.escuro ? '#FFFFFF' : cores.destaque} />
+        )}
+        {!ocultas.includes('personagem') && (
+          <Janela de={jp.de} ate={jp.ate} fimDaCena={cena.dura} nome="personagem">
+            <Personagem cena={cena} projeto={projeto} layout={layout} cores={cores} duracao={jp.ate - jp.de} />
+          </Janela>
+        )}
+        {!ocultas.includes('interface') && (
+          <Janela de={ji.de} ate={ji.ate} fimDaCena={cena.dura} nome="interface">
+            <CartaoInterface cena={cena} layout={layout} cores={cores} />
+          </Janela>
+        )}
+        {!ocultas.includes('texto') && (
+          <Janela de={jt.de} ate={jt.ate} fimDaCena={cena.dura} nome="texto">
+            <TextoCinetico cena={cena} layout={layout} cores={cores} fonte={projeto.fontes.titulo} />
+          </Janela>
+        )}
       </AbsoluteFill>
       {wipe}
     </AbsoluteFill>

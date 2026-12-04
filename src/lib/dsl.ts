@@ -3,9 +3,9 @@
  *
  * gerarCodigo(): JSON do projeto → código (com o intervalo de linhas de cada cena,
  * para destacar no Monaco a cena que está tocando).
- * O caminho de volta (código → JSON) entra na etapa 2.
+ * O caminho de volta (código → JSON) está em dsl-leitura.ts.
  */
-import type { Cena, Projeto } from './schema';
+import { type Cena, type ElementoComJanela, JANELAS_PADRAO, type Projeto } from './schema';
 
 export interface FaixaCena {
   cenaId: string;
@@ -25,18 +25,28 @@ const n = (v: number) => String(Math.round(v * 1000) / 1000);
 /** tempo sempre com 2 casas: 0.00, 3.45 */
 const t2 = (v: number) => v.toFixed(2);
 
+/** ", { de: 0.50, ate: 2.80 }" — só o que for diferente do padrão */
+function opcoesJanela(c: Cena, el: ElementoComJanela): string {
+  const j = c.janelas[el];
+  const partes: string[] = [];
+  if (Math.abs(j.de - JANELAS_PADRAO[el].de) > 0.004) partes.push(`de: ${t2(j.de)}`);
+  if (j.ate !== null) partes.push(`ate: ${t2(j.ate)}`);
+  return partes.length ? `, { ${partes.join(', ')} }` : '';
+}
+
 function linhasCena(c: Cena): string[] {
   const m = c.movimento;
   const l: string[] = [];
   l.push(`cena(${str(c.id)}, { nome: ${str(c.nome)}, em: ${t2(c.em)}, dura: ${t2(c.dura)} }, el => {`);
-  if (c.personagem) l.push(`  el.add(personagem(${str(c.personagem.id)}, ${str(c.personagem.estado)}));`);
+  if (c.personagem)
+    l.push(`  el.add(personagem(${str(c.personagem.id)}, ${str(c.personagem.estado)})${opcoesJanela(c, 'personagem')});`);
   if (c.texto) {
-    l.push(`  el.texto(${str(c.texto)});`);
+    l.push(`  el.texto(${str(c.texto)}${opcoesJanela(c, 'texto')});`);
     l.push(
       `  tl.from(el.texto, { y: ${n(c.animTexto.y)}, opacity: ${n(c.animTexto.opacidade)}, estilo: ${str(c.animTexto.estilo)} });`,
     );
   }
-  if (c.interface) l.push(`  el.interface(${str(c.interface)});`);
+  if (c.interface) l.push(`  el.interface(${str(c.interface)}${opcoesJanela(c, 'interface')});`);
   l.push(`  el.fundo(${str(c.fundo)});`);
   l.push(
     `  el.movimento(${str(m.preset)}, { x: ${n(m.x)}, y: ${n(m.y)}, escala: ${n(m.escala)}, rotacao: ${n(m.rotacao)}, opacidade: ${n(m.opacidade)}, saida: ${str(m.saida)} });`,

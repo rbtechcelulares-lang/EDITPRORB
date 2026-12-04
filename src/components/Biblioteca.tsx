@@ -1,9 +1,11 @@
 'use client';
 
 import React from 'react';
+import { TIPO_ARRASTO_PERSONAGEM, TIPO_ARRASTO_SOM } from '@/lib/arrasto';
 import { duracaoTotal } from '@/lib/schema';
 import { CATEGORIAS_SOM, SONS, type CategoriaSom } from '@/lib/sons';
 import { PERSONAGENS_EMBUTIDOS } from '@/remotion/personagens';
+import { adicionarSomNoPlayhead, aplicarPersonagem } from '@/store/acoes';
 import { useCenaSelecionada, useEditor } from '@/store/editor';
 import { Miniatura } from './Miniatura';
 import { Icone, Painel, Slider, Subtitulo } from './ui';
@@ -21,14 +23,36 @@ function usePersonagens() {
 
 function useAplicarPersonagem() {
   const cena = useCenaSelecionada();
-  const atualizar = useEditor((s) => s.atualizarCena);
   return (id: string) => {
-    if (!cena) return;
-    atualizar(cena.id, { personagem: { id, estado: cena.personagem?.estado ?? 'quicar' } });
+    if (cena) aplicarPersonagem(cena.id, id);
   };
 }
 
 const categorias = Object.entries(CATEGORIAS_SOM) as [CategoriaSom, { nome: string; cor: string }][];
+
+/** Primeiro som de cada categoria: é o que vai quando você arrasta a categoria. */
+const somDaCategoria = (c: CategoriaSom) => SONS.find((s) => s.categoria === c)?.id;
+
+function arrastarPersonagem(id: string) {
+  return {
+    draggable: true,
+    onDragStart: (e: React.DragEvent) => {
+      e.dataTransfer.setData(TIPO_ARRASTO_PERSONAGEM, id);
+      e.dataTransfer.effectAllowed = 'copy';
+    },
+  };
+}
+
+function arrastarSom(id: string | undefined) {
+  if (!id) return {};
+  return {
+    draggable: true,
+    onDragStart: (e: React.DragEvent) => {
+      e.dataTransfer.setData(TIPO_ARRASTO_SOM, id);
+      e.dataTransfer.effectAllowed = 'copy';
+    },
+  };
+}
 
 /* ───────────── coluna (modo Studio) ───────────── */
 
@@ -56,8 +80,9 @@ export function Biblioteca({ className = '' }: { className?: string }) {
           return (
             <button
               key={p.id}
+              {...arrastarPersonagem(p.id)}
               onClick={() => aplicar(p.id)}
-              title={`${p.nome} — aplicar na cena ${cena?.id ?? ''}`}
+              title={`${p.nome} — clique para usar na cena ${cena?.id ?? ''}, ou arraste para o palco / a timeline`}
               className={`group flex aspect-square flex-col items-center justify-center rounded-md border bg-ui-painel2 p-1 transition ${
                 ativo ? 'border-[#F472B6]' : 'border-transparent hover:border-ui-borda'
               }`}
@@ -84,14 +109,24 @@ export function Biblioteca({ className = '' }: { className?: string }) {
           return (
             <div
               key={id}
-              title="Preview ao clicar chega na etapa 3"
-              className="flex items-center gap-2 rounded px-1 py-[3px] text-[11.5px] hover:bg-ui-painel2"
+              {...arrastarSom(variante?.id)}
+              title={`${variante?.id ?? c.nome} — arraste para a timeline ou clique + para pôr no playhead`}
+              className="group flex cursor-grab items-center gap-2 rounded px-1 py-[3px] text-[11.5px] hover:bg-ui-painel2 active:cursor-grabbing"
             >
               <span className="grid h-4 w-4 place-items-center rounded-full" style={{ background: `${c.cor}26`, color: c.cor }}>
                 <Icone nome="play" className="h-2.5 w-2.5" />
               </span>
               <span className="text-st-texto">{c.nome}</span>
-              <span className="num ml-auto text-[10px] text-st-apagado">{variante ? `${variante.dura.toFixed(1)}s` : ''}</span>
+              <span className="num ml-auto text-[10px] text-st-apagado group-hover:hidden">{variante ? `${variante.dura.toFixed(1)}s` : ''}</span>
+              {variante && (
+                <button
+                  onClick={() => adicionarSomNoPlayhead(variante.id)}
+                  title="Adicionar no playhead"
+                  className="ml-auto hidden h-4 w-4 place-items-center rounded text-st-sutil hover:bg-ui-fundo hover:text-st-texto group-hover:grid"
+                >
+                  <Icone nome="mais" className="h-3 w-3" />
+                </button>
+              )}
             </div>
           );
         })}
@@ -194,8 +229,9 @@ export function BibliotecaFaixa({ className = '' }: { className?: string }) {
         {personagens.map((p) => (
           <button
             key={p.id}
+            {...arrastarPersonagem(p.id)}
             onClick={() => aplicar(p.id)}
-            title={`${p.nome} — aplicar na cena ${cena?.id ?? ''}`}
+            title={`${p.nome} — clique para usar na cena ${cena?.id ?? ''}, ou arraste para o palco / a timeline`}
             className={`flex w-[78px] shrink-0 flex-col items-center justify-center rounded-lg border bg-ui-painel2 p-1.5 transition hover:-translate-y-0.5 ${
               cena?.personagem?.id === p.id ? 'border-[#2F6BFF]' : 'border-transparent'
             }`}
@@ -208,8 +244,13 @@ export function BibliotecaFaixa({ className = '' }: { className?: string }) {
         {categorias.map(([id, c]) => (
           <div
             key={id}
-            title="Preview ao clicar chega na etapa 3"
-            className="flex w-[78px] shrink-0 flex-col items-center justify-center gap-1.5 rounded-lg bg-ui-painel2 p-1.5"
+            {...arrastarSom(somDaCategoria(id))}
+            onDoubleClick={() => {
+              const som = somDaCategoria(id);
+              if (som) adicionarSomNoPlayhead(som);
+            }}
+            title={`${somDaCategoria(id) ?? c.nome} — arraste para a timeline ou dê dois cliques para pôr no playhead`}
+            className="flex w-[78px] shrink-0 cursor-grab flex-col items-center justify-center gap-1.5 rounded-lg bg-ui-painel2 p-1.5 transition hover:-translate-y-0.5 active:cursor-grabbing"
           >
             <span className="grid h-8 w-8 place-items-center rounded-full" style={{ background: `${c.cor}26`, color: c.cor }}>
               <Icone nome="play" className="h-3.5 w-3.5" />

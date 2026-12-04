@@ -4,6 +4,16 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AGENTES } from '@/lib/agentes';
 import { ESTADOS_PERSONAGEM, FORMATOS, type Formato, ProjetoSchema } from '@/lib/schema';
 import { PERSONAGENS_EMBUTIDOS } from '@/remotion/personagens';
+import {
+  adicionarSomNoPlayhead,
+  aplicarPersonagem,
+  ATALHOS,
+  dividirNoPlayhead,
+  duplicarCenaAtual,
+  excluirCenaAtual,
+  novaCena,
+  removerSelecao,
+} from '@/store/acoes';
 import { useCenaSelecionada, useEditor } from '@/store/editor';
 import { Icone } from './ui';
 
@@ -22,8 +32,12 @@ export function BarraSuperior() {
   const modo = useEditor((s) => s.modo);
   const status = useEditor((s) => s.status);
   const cena = useCenaSelecionada();
+  const podeDesfazer = useEditor((s) => s.passado.length > 0);
+  const podeRefazer = useEditor((s) => s.futuro.length > 0);
+  const temSelecao = useEditor((s) => s.selecao !== null);
   const st = useEditor.getState;
   const [aviso, setAviso] = useState<string | null>(null);
+  const [verAtalhos, setVerAtalhos] = useState(false);
   const arquivo = useRef<HTMLInputElement>(null);
 
   function avisar(msg: string) {
@@ -69,8 +83,8 @@ export function BarraSuperior() {
             if (confirm('Trocar o projeto atual pelo exemplo de 3 cenas?')) st().restaurarExemplo();
           },
         },
-        { rotulo: 'Abrir JSON…', atalho: '⌘O', acao: () => arquivo.current?.click() },
-        { rotulo: 'Baixar JSON', atalho: '⌘S', acao: baixarJson },
+        { rotulo: 'Abrir JSON…', acao: () => arquivo.current?.click() },
+        { rotulo: 'Baixar JSON', acao: baixarJson },
         { separador: true },
         ...(Object.keys(FORMATOS) as Formato[]).map((f) => ({
           rotulo: `Formato ${FORMATOS[f].rotulo}`,
@@ -84,16 +98,19 @@ export function BarraSuperior() {
     {
       nome: 'Editar',
       itens: [
-        { rotulo: 'Desfazer', atalho: '⌘Z', ...etapa(2) },
-        { rotulo: 'Refazer', atalho: '⇧⌘Z', ...etapa(2) },
+        { rotulo: 'Desfazer', atalho: '⌘Z', desabilitado: !podeDesfazer, acao: () => st().desfazer() },
+        { rotulo: 'Refazer', atalho: '⇧⌘Z', desabilitado: !podeRefazer, acao: () => st().refazer() },
+        { separador: true },
+        { rotulo: 'Apagar o selecionado', atalho: 'Del', desabilitado: !temSelecao, acao: removerSelecao },
       ],
     },
     {
       nome: 'Cena',
       itens: [
-        { rotulo: 'Nova cena', ...etapa(2) },
-        { rotulo: 'Duplicar cena', ...etapa(2) },
-        { rotulo: 'Excluir cena', ...etapa(2) },
+        { rotulo: 'Nova cena no fim', acao: novaCena },
+        { rotulo: 'Duplicar cena', atalho: '⌘D', acao: duplicarCenaAtual },
+        { rotulo: 'Dividir no playhead', atalho: 'S', acao: dividirNoPlayhead },
+        { rotulo: 'Excluir cena', desabilitado: projeto.cenas.length <= 1, dica: projeto.cenas.length <= 1 ? 'única cena' : undefined, acao: excluirCenaAtual },
         { separador: true },
         ...(['claro', 'escuro'] as const).map((f) => ({
           rotulo: `Fundo ${f}`,
@@ -113,7 +130,7 @@ export function BarraSuperior() {
         ...Object.entries(PERSONAGENS_EMBUTIDOS).map(([id, p]) => ({
           rotulo: p.nome,
           marcado: cena?.personagem?.id === id,
-          acao: () => cena && st().atualizarCena(cena.id, { personagem: { id, estado: cena.personagem?.estado ?? 'quicar' } }),
+          acao: () => cena && aplicarPersonagem(cena.id, id),
         })),
         { separador: true },
         ...ESTADOS_PERSONAGEM.map((e) => ({
@@ -127,7 +144,7 @@ export function BarraSuperior() {
     {
       nome: 'Som',
       itens: [
-        { rotulo: 'Adicionar efeito no playhead', ...etapa(2) },
+        { rotulo: 'Adicionar efeito no playhead', acao: () => adicionarSomNoPlayhead() },
         { rotulo: 'Enviar som / trilha…', ...etapa(3) },
         { separador: true },
         {
@@ -149,6 +166,8 @@ export function BarraSuperior() {
       itens: [
         { rotulo: 'Modo Studio (tela larga)', marcado: modo === 'studio', acao: () => st().setModo('studio') },
         { rotulo: 'Modo Prisma (empilhado)', marcado: modo === 'prisma', acao: () => st().setModo('prisma') },
+        { separador: true },
+        { rotulo: 'Atalhos do teclado', acao: () => setVerAtalhos(true) },
       ],
     },
   ];
@@ -224,6 +243,8 @@ export function BarraSuperior() {
           e.target.value = '';
         }}
       />
+
+      {verAtalhos && <Atalhos fechar={() => setVerAtalhos(false)} />}
 
       {aviso && (
         <div className="absolute right-3 top-12 rounded-lg border border-ui-borda bg-ui-painel2 px-3 py-2 text-[12px] text-st-texto shadow-xl">
@@ -305,5 +326,41 @@ function Menus({ menus }: { menus: { nome: string; itens: ItemMenu[] }[] }) {
         </div>
       ))}
     </nav>
+  );
+}
+
+function Atalhos({ fechar }: { fechar: () => void }) {
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && fechar();
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  }, [fechar]);
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 backdrop-blur-sm" onClick={fechar}>
+      <div
+        role="dialog"
+        aria-label="Atalhos do teclado"
+        onClick={(e) => e.stopPropagation()}
+        className="w-[420px] rounded-xl border border-ui-borda bg-ui-painel p-4 text-[12px] text-st-texto shadow-2xl"
+      >
+        <div className="mb-3 flex items-center">
+          <span className="titulo-painel text-[10.5px] text-st-sutil">Atalhos do teclado</span>
+          <button onClick={fechar} className="ml-auto text-st-sutil hover:text-st-texto" aria-label="Fechar">
+            ×
+          </button>
+        </div>
+        <div className="grid grid-cols-[120px_1fr] gap-x-3 gap-y-1.5">
+          {ATALHOS.map(([tecla, faz]) => (
+            <React.Fragment key={tecla}>
+              <span className="num text-right text-[11px] text-st-texto">
+                <kbd className="rounded border border-ui-borda bg-ui-painel2 px-1.5 py-px">{tecla}</kbd>
+              </span>
+              <span className="text-st-sutil">{faz}</span>
+            </React.Fragment>
+          ))}
+        </div>
+        <p className="mt-3 text-[11px] text-st-apagado">Na timeline: arraste clipes e bordas; Alt desliga o ímã. Ctrl + rolagem dá zoom.</p>
+      </div>
+    </div>
   );
 }
