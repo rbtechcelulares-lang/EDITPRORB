@@ -30,6 +30,9 @@ npm run dev            # http://localhost:3000
 | `ELEVENLABS_VOICE_ID` | opcional: id da voz (sem ele, usa a primeira voz da sua conta) |
 | `ELEVENLABS_MODEL_ID` | opcional: modelo de voz (padrão `eleven_multilingual_v2`) |
 | `BLOB_READ_WRITE_TOKEN` | opcional: Vercel Blob para guardar os arquivos enviados na nuvem (sem ele ficam no navegador) |
+| `REMOTION_AWS_ACCESS_KEY_ID` · `REMOTION_AWS_SECRET_ACCESS_KEY` | exportação MP4 na nuvem (Remotion Lambda) — ver abaixo |
+| `REMOTION_AWS_REGION` | opcional: região da AWS (padrão `us-east-1`) |
+| `REMOTION_LAMBDA_FUNCTION` · `REMOTION_SERVE_URL` | nome da função Lambda e endereço do site do Remotion (ver abaixo) |
 
 3. Faça o deploy. Todas as páginas e rotas de API exigem login; sem `ADMIN_USUARIO`/`ADMIN_SENHA`
    a tela de login avisa que falta configurar.
@@ -51,11 +54,16 @@ src/
   store/montagem.ts    montagem ao vivo: orquestra os agentes, fila de ações, cursores, chat
   lib/agentes-partes.ts contrato dos agentes: saídas (zod), trava por parte, ações, ajustes
   lib/agentes-demo.ts  modo demonstração (sem chave do Claude)
-  lib/servidor/        Claude (agentes) e ElevenLabs (voz) — só no servidor
-  app/api/agentes/     POST /api/agentes/<etapa> · app/api/voz · app/api/status
+  lib/emojis.ts        biblioteca de emojis (lista em emojis.json, SVGs em public/emoji)
+  lib/svg-seguro.ts    limpeza dos SVGs desenhados pela IA
+  lib/comando.ts       "cria um vídeo de…" / "cria um personagem…" → briefing
+  lib/rbtech.ts        modelo pronto RBTech (roteiro, cenas, cartões, CTA)
+  store/exportar.ts    exportação: Lambda (com envio ao Blob) ou pacote para o computador
+  lib/servidor/        Claude (agentes e desenho) e ElevenLabs (voz) — só no servidor
+  app/api/agentes/     POST /api/agentes/<etapa> · /api/agentes/desenhar · app/api/voz · /api/render · /api/status
   remotion/            composição do vídeo: cenas, personagens, texto cinético, cartões
   components/          interface: palco, timeline, camadas, código, movimento, biblioteca…
-  middleware.ts        exige login em tudo, menos /login
+  middleware.ts        exige login em tudo, menos /login e os arquivos públicos (sons, trilhas, emoji)
 ```
 
 ## Etapas
@@ -65,7 +73,7 @@ src/
 3. ✅ Biblioteca (upload de personagens, sons, trilha, narração, logo) + áudio no vídeo
 4. ✅ Componentes do Remotion completos (texto cinético no ritmo da voz, personagens com motion blur, cartões de loja, logo, transições)
 5. ✅ Agentes com Claude + ElevenLabs + montagem ao vivo com cursores + chat de ajustes
-6. Exportação MP4 + preset RBTech
+6. ✅ Exportação MP4 (Remotion Lambda ou pacote para o computador) + modelo RBTech + biblioteca de 313 emojis, personagem novo desenhado pela IA e vídeo por comando
 
 ## Agentes
 
@@ -84,6 +92,31 @@ As respostas viram pequenas ações numa fila, aplicadas uma a uma com o cursor 
 
 O **chat de ajustes** (painel Agentes) entende pedidos como “deixa a cena 3 mais rápida”: o Claude
 escolhe os agentes e campos certos, o app valida cada alteração e a revisão confere no fim.
+
+### Vídeo por comando
+
+Escreva o vídeo numa frase na **barra de comando** do topo (“Descreva o vídeo e aperte Enter”) ou no chat
+(“cria um vídeo de 20 s da troca de tela de iPhone, tom urgente”): formato (9:16, 16:9, 4:5), tom e duração
+saem da própria frase e os 12 agentes montam tudo ao vivo. No chat, “cria um personagem…” desenha um personagem.
+
+### Personagens: biblioteca de emojis e personagens novos
+
+- **313 emojis** (Microsoft Fluent Emoji, licença MIT, em `public/emoji`) em 10 categorias, com busca em
+  português na Biblioteca; clique para usar na cena ou arraste para o palco/timeline. Os agentes recebem o
+  catálogo (`src/lib/emojis.json`, com etiquetas de uso) e escolhem o que conta melhor cada fala.
+- **Criar com IA**: descreva (“polvo técnico com chave inglesa”) e o Claude desenha um personagem novo em SVG
+  no estilo dos emojis; o SVG passa por uma limpeza (`src/lib/svg-seguro.ts`) e fica guardado no projeto.
+  Durante a montagem, o agente Personagem também pode pedir até 2 personagens novos quando nada da
+  biblioteca serve. Sem a chave do Claude, o app usa o emoji mais parecido.
+- `npm run baixar-emojis` baixa de novo os SVGs a partir da lista (só se você mudar `src/lib/emojis.json`).
+
+### Modelo RBTech
+
+**Arquivo → Novo anúncio RBTech…**: aparelho, armazenamento, condição, saúde da bateria, preço à vista e
+parcelado, garantia, troca, WhatsApp (padrão 48 99675-3360), fotos do aparelho (viram os personagens), logo e
+cores. **Montar agora** cria o vídeo 9:16 na hora (uma cena por frase, cartões da loja, efeitos e o fim
+“Chama no WhatsApp: 48 99675-3360” com o botão e o logo); **Montar com os agentes** passa tudo como briefing
+para os 12 agentes.
 
 Sem `ANTHROPIC_API_KEY`, tudo funciona em **modo demonstração** (regras simples, selo DEMO no painel).
 Se o Claude falhar num agente, aquele agente usa a versão automática e o log avisa.
@@ -119,18 +152,43 @@ Arraste sons e personagens da biblioteca para a timeline ou o palco.
   exportar MP4 na nuvem é preciso o Blob.
 - Ao enviar a narração, as cenas esticam/encolhem para acompanhar a duração da voz.
 
-## Renderizar MP4 no seu computador
+## Exportar MP4
+
+O botão **Exportar** abre o resumo (H.264, fps, duração, cenas, personagens, sons, voz), a qualidade
+(rápida, boa, máxima) e dois caminhos:
+
+### Na nuvem (Remotion Lambda)
+
+A Vercel não roda o renderizador de vídeo; quem renderiza é uma função Lambda da sua conta AWS.
+Configuração única, no seu computador, na pasta do projeto:
+
+1. Crie um usuário IAM com as permissões do Remotion (guia: remotion.dev/docs/lambda/setup) e exporte
+   `REMOTION_AWS_ACCESS_KEY_ID` e `REMOTION_AWS_SECRET_ACCESS_KEY`.
+2. `npx remotion lambda functions deploy` → anote o nome da função (`REMOTION_LAMBDA_FUNCTION`).
+3. `npx remotion lambda sites create src/remotion/index.ts --site-name=motion-studio` → anote a URL
+   (`REMOTION_SERVE_URL`). Rode de novo sempre que mudar os componentes em `src/remotion`.
+4. Cadastre as quatro variáveis (e `REMOTION_AWS_REGION`, se não for `us-east-1`) na Vercel.
+
+O Lambda busca sons, trilhas e emojis no endereço do app (`/sons`, `/trilhas`, `/emoji` ficam fora do login);
+se a Vercel estiver com *Deployment Protection* ligada, libere esses caminhos ou use o domínio de produção.
+Arquivos guardados só no navegador sobem para o Vercel Blob antes de renderizar (precisa do `BLOB_READ_WRITE_TOKEN`).
+O link do MP4 aparece no modal ao terminar.
+
+### No seu computador
+
+**Baixar pacote** gera um `.pacote.json` com o projeto e os arquivos do navegador embutidos:
 
 ```bash
-npm run render -- projeto.json comercial.mp4   # projeto.json = Arquivo → Baixar JSON
+npm run render -- nome.pacote.json            # gera nome.mp4 com a qualidade escolhida
+npm run render -- projeto.json comercial.mp4  # também aceita o JSON de Arquivo → Baixar JSON
 ```
 
 Usa `@remotion/renderer` com o Chrome Headless Shell (baixado pelo Remotion na primeira vez, ou
-`REMOTION_CHROME=/caminho/do/chrome`). Na Vercel, a exportação usa o Remotion Lambda (etapa 6).
+`REMOTION_CHROME=/caminho/do/chrome`).
 
 ## Testes
 
 ```bash
-npm test        # leitor do código, operações da timeline e trava dos agentes
+npm test        # leitor do código, timeline, trava dos agentes, emojis, SVG da IA, comandos e modelo RBTech
 npm run typecheck
 ```

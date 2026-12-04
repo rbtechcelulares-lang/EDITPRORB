@@ -5,6 +5,7 @@ import Editor, { loader, type OnMount } from '@monaco-editor/react';
 import type * as Monaco from 'monaco-editor';
 import { type FaixaCena, gerarCodigo } from '@/lib/dsl';
 import { type ErroDsl, lerCodigo } from '@/lib/dsl-leitura';
+import { EMOJIS } from '@/lib/emojis';
 import { EXEMPLOS_INTERFACE } from '@/lib/interface';
 import { ESTADOS_PERSONAGEM, ESTILOS_TEXTO, PRESETS_MOVIMENTO, SAIDAS, TRANSICOES } from '@/lib/schema';
 import { SONS } from '@/lib/sons';
@@ -79,7 +80,7 @@ function registrarAutocompletar(monaco: typeof Monaco) {
   ];
   const opcoesDe = (antes: string): string[] | null => {
     if (/som\(\s*"[^"]*$/.test(antes)) return SONS.map((s) => s.id);
-    if (/personagem\(\s*"[^"]*$/.test(antes)) return Object.keys(PERSONAGENS_EMBUTIDOS);
+    if (/personagem\(\s*"[^"]*$/.test(antes)) return [...Object.keys(PERSONAGENS_EMBUTIDOS), ...useEditor.getState().projeto.ativos.personagens.map((a) => a.id), ...EMOJIS.map((e) => e.id)];
     if (/personagem\(\s*"[^"]*",\s*"[^"]*$/.test(antes)) return [...ESTADOS_PERSONAGEM];
     if (/\.fundo\(\s*"[^"]*$/.test(antes)) return ['claro', 'escuro', '#2F6BFF'];
     if (/\.movimento\(\s*"[^"]*$/.test(antes)) return [...PRESETS_MOVIMENTO];

@@ -11,6 +11,7 @@
 import { z } from 'zod';
 import type { AgenteId } from './agentes';
 import { novaCena } from './exemplo';
+import { EMOJIS } from './emojis';
 import { lerInterface } from './interface';
 import { r2 } from './operacoes';
 import {
@@ -123,6 +124,8 @@ export const SAIDAS = {
   cenas: z.object({ cenas: z.array(z.object({ nome: z.string(), ultimaPalavra: z.number().int() })) }),
   texto: z.object({ cenas: z.array(z.object({ id, texto: z.string() })) }),
   personagem: z.object({
+    /** personagens que ainda não existem e devem ser desenhados (no máximo 2; ids "novo-1", "novo-2") */
+    novos: z.array(z.object({ id: z.string(), descricao: z.string() })),
     cenas: z.array(z.object({ id, personagem: z.string().nullable(), estado: z.enum(ESTADOS_PERSONAGEM) })),
   }),
   interface: z.object({ cenas: z.array(z.object({ id, interface: z.string().nullable() })) }),
@@ -198,8 +201,13 @@ export function restringir(agente: AgenteId, antes: Projeto, depois: Projeto): P
     }
     case 'texto':
       return cenasCom(antes, depois, (a, d) => ({ ...a, texto: d.texto, janelas: { ...a.janelas, texto: d.janelas.texto } }));
-    case 'personagem':
-      return cenasCom(antes, depois, (a, d) => ({ ...a, personagem: d.personagem, janelas: { ...a.janelas, personagem: d.janelas.personagem } }));
+    case 'personagem': {
+      // além das cenas, pode ACRESCENTAR personagens à biblioteca (os desenhados pela IA); nunca tira nem troca
+      const r = cenasCom(antes, depois, (a, d) => ({ ...a, personagem: d.personagem, janelas: { ...a.janelas, personagem: d.janelas.personagem } }));
+      const ja = new Set(antes.ativos.personagens.map((a) => a.id));
+      const novos = depois.ativos.personagens.filter((a) => !ja.has(a.id));
+      return novos.length ? { ...r, ativos: { ...r.ativos, personagens: [...antes.ativos.personagens, ...novos] } } : r;
+    }
     case 'interface':
       return cenasCom(antes, depois, (a, d) => ({ ...a, interface: d.interface, janelas: { ...a.janelas, interface: d.janelas.interface } }));
     case 'anim':
@@ -243,8 +251,9 @@ const naCena = (id: string, f: (c: Cena) => Cena) => (p: Projeto): Projeto => ({
   cenas: p.cenas.map((c) => (c.id === id ? f(c) : c)),
 });
 
+/** Todo id de personagem que existe: enviados/criados pela IA, os desenhados em código e os emojis. */
 export function personagensDisponiveis(p: Projeto): string[] {
-  return [...p.ativos.personagens.map((a) => a.id), ...PERSONAGENS_BASE.map((x) => x.id)];
+  return [...p.ativos.personagens.map((a) => a.id), ...PERSONAGENS_BASE.map((x) => x.id), ...EMOJIS.map((e) => e.id)];
 }
 
 export function sonsDisponiveis(p: Projeto): string[] {

@@ -9,6 +9,7 @@ import {
   PERSONAGENS_BASE,
   type Saida,
 } from './agentes-partes';
+import { emojiMaisProximo } from './emojis';
 import { slug } from './slug';
 import { type Palavra, type Projeto, palavrasDoTexto } from './schema';
 
@@ -80,12 +81,15 @@ export function demoTexto(p: Projeto): Saida<'texto'> {
   return { cenas: p.cenas.map((c) => ({ id: c.id, texto: textoDaCena(falaDaCena(p, c.id)) || c.nome })) };
 }
 
-function personagemPorPalavras(fala: string, enviados: string[], i: number, n: number): string {
+function personagemPorPalavras(fala: string, enviados: string[], i: number, n: number, usados: string[]): string {
   const f = sem(fala);
   if (enviados.length && (i === 0 || i === n - 1)) return enviados[0];
   if (/bateria|carga|morre|descarreg/.test(f)) return i === 0 ? 'pilha-vazia' : 'pilha-cheia';
   if (/r\$|preco|parcel|pix|desconto|barato|econom/.test(f)) return 'moeda';
   if (/minuto|hora|rapid|tempo|hoje/.test(f)) return 'relogio';
+  // a biblioteca de emojis cobre o resto (sem repetir o que já entrou)
+  const e = emojiMaisProximo(fala, usados);
+  if (e) return e.id;
   if (/compr|loja|oferta|promo/.test(f)) return 'sacola';
   if (/garantia|qualidade|melhor|premium/.test(f)) return 'estrela';
   return enviados[i % Math.max(1, enviados.length)] ?? 'celular';
@@ -94,9 +98,12 @@ function personagemPorPalavras(fala: string, enviados: string[], i: number, n: n
 export function demoPersonagem(p: Projeto): Saida<'personagem'> {
   const enviados = p.ativos.personagens.map((a) => a.id);
   const n = p.cenas.length;
+  const usados: string[] = [];
   return {
+    novos: [],
     cenas: p.cenas.map((c, i) => {
-      const id = personagemPorPalavras(falaDaCena(p, c.id).join(' '), enviados, i, n);
+      const id = personagemPorPalavras(falaDaCena(p, c.id).join(' '), enviados, i, n, usados);
+      usados.push(id);
       const estado = i === n - 1 ? 'comemorar' : id === 'pilha-vazia' ? 'tremer' : i % 2 ? 'balancar' : 'quicar';
       return { id: c.id, personagem: id, estado };
     }),
@@ -257,8 +264,12 @@ export function demoAjuste(pedido: string, p: Projeto): Saida<'ajuste'> {
   if (/brilho|brilhar|glow/.test(s)) alts.push({ agente: 'luz', cenaId, campo: /tira|sem/.test(s) ? 'brilho' : 'glow', valor: /tira|sem/.test(s) ? 'false' : '0.8' });
   const texto = pedido.match(/texto\s*[:=]?\s*["“](.+?)["”]/i)?.[1];
   if (texto && cenaId) alts.push({ agente: 'texto', cenaId, campo: 'texto', valor: texto });
-  const pers = PERSONAGENS_BASE.find((x) => s.includes(x.id.replace('-', ' ')) || s.includes(x.id));
-  if (pers && /personagem|troca|coloca|usa/.test(s)) alts.push({ agente: 'personagem', cenaId, campo: 'personagem', valor: pers.id });
+  if (/personagem|emoji|troca|coloca|usa|bota/.test(s)) {
+    const pers = PERSONAGENS_BASE.find((x) => s.includes(x.id.replace('-', ' ')) || s.includes(x.id));
+    const alvo = s.replace(/.*?(personagem|emoji|troca|coloca|usa|bota)\w*\s*/, '');
+    const id = pers?.id ?? emojiMaisProximo(alvo)?.id;
+    if (id) alts.push({ agente: 'personagem', cenaId, campo: 'personagem', valor: id });
+  }
   for (const t of ['blur', 'wipe', 'flash', 'desliza'] as const) if (s.includes(t) && /transic/.test(s)) alts.push({ agente: 'camera', cenaId, campo: 'transicao', valor: t });
 
   return {

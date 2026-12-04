@@ -134,6 +134,12 @@ const caminhos: Record<string, React.ReactNode> = {
   brilho: <path d="M7 2.5 8.3 6 11.8 7.3 8.3 8.6 7 12.1 5.7 8.6 2.2 7.3 5.7 6zM12.2 10.2l.6 1.5 1.5.6-1.5.6-.6 1.5-.6-1.5-1.5-.6 1.5-.6z" />,
   check: <path d="M3.5 8.5 6.5 11.5 12.5 4.5" />,
   enviar: <path d="M2.5 8 13.5 3 10 13.5 7.5 9z" />,
+  lupa: (
+    <g>
+      <circle cx="7" cy="7" r="4" />
+      <path d="M10 10l3.5 3.5" />
+    </g>
+  ),
   voltar: <path d="M9.5 4 5.5 8l4 4" />,
   avancar: <path d="M6.5 4l4 4-4 4" />,
   sair: <path d="M10 4.5V3H3.5v10H10v-1.5M7 8h6.5M11 5.5 13.5 8 11 10.5" />,

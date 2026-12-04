@@ -11,7 +11,8 @@
     "postinstall": "node scripts/copiar-monaco.mjs",
     "test": "node --import tsx --test testes/*.test.ts",
     "render": "node scripts/renderizar.mjs",
-    "gerar-sons": "node scripts/gerar-sons.mjs"
+    "gerar-sons": "node scripts/gerar-sons.mjs",
+    "baixar-emojis": "node scripts/baixar-emojis.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",

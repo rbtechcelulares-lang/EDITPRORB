@@ -1,6 +1,8 @@
-import React from 'react';
+import React, { useContext } from 'react';
 import { Easing, Img, interpolate, random, spring, useCurrentFrame, useVideoConfig } from 'remotion';
 import type { Cena, Projeto } from '@/lib/schema';
+import { ehEmoji, urlDoEmoji } from '@/lib/emojis';
+import { absoluta, BaseApp } from './Audios';
 import { comAlfa, type CoresCena } from './cores';
 import type { LayoutCena } from './layout';
 import { expressaoDoEstado, PERSONAGENS_EMBUTIDOS } from './personagens';
@@ -123,6 +125,7 @@ export const Personagem: React.FC<{
   duracao: number;
 }> = ({ cena, projeto, layout, cores, duracao }) => {
   const frame = useCurrentFrame();
+  const base = useContext(BaseApp);
   const { fps, width, height } = useVideoConfig();
   const idFiltro = `mb${React.useId().replace(/[^a-zA-Z0-9]/g, '')}`;
   if (!cena.personagem) return null;
@@ -154,6 +157,7 @@ export const Personagem: React.FC<{
   const id = cena.personagem.id;
   const embutido = PERSONAGENS_EMBUTIDOS[id];
   const enviado = projeto.ativos.personagens.find((a) => a.id === id);
+  const imagem = enviado?.url || (ehEmoji(id) ? absoluta(urlDoEmoji(id), base) : '');
 
   return (
     <div style={{ position: 'absolute', left: cx - tam / 2 + m.x, top: cy - tam / 2 + m.y, width: tam, height: tam }}>
@@ -191,8 +195,8 @@ export const Personagem: React.FC<{
       >
         {embutido ? (
           <embutido.Componente frame={frame} expressao={expressaoDoEstado(estado)} />
-        ) : enviado?.url ? (
-          <Img src={enviado.url} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+        ) : imagem ? (
+          <Img src={imagem} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
         ) : (
           <div
             style={{

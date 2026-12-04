@@ -1,7 +1,7 @@
 import React from 'react';
 import { AbsoluteFill, Sequence, useVideoConfig } from 'remotion';
 import type { Projeto } from '@/lib/schema';
-import { Audios } from './Audios';
+import { Audios, BaseApp } from './Audios';
 import { CenaView } from './CenaView';
 import { LogoMarca } from './Logo';
 
@@ -16,6 +16,7 @@ export const Comercial: React.FC<PropsComercial> = ({ projeto, ocultas, base }) 
   const { fps } = useVideoConfig();
   return (
     <AbsoluteFill style={{ background: '#000' }}>
+      <BaseApp.Provider value={base}>
       {projeto.cenas.map((c) => (
         <Sequence
           key={c.id}
@@ -26,6 +27,7 @@ export const Comercial: React.FC<PropsComercial> = ({ projeto, ocultas, base }) 
           <CenaView cena={c} projeto={projeto} ocultas={ocultas} />
         </Sequence>
       ))}
+      </BaseApp.Provider>
       <LogoMarca projeto={projeto} />
       <Audios projeto={projeto} base={base} semEfeitos={ocultas?.includes('som')} />
     </AbsoluteFill>

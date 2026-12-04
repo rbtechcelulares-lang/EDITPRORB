@@ -4,6 +4,7 @@
  */
 import Anthropic from '@anthropic-ai/sdk';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
+import { z } from 'zod';
 import { CAMPOS_DO_AGENTE, type Brief, type Etapa, type Saida, SAIDAS } from '../agentes-partes';
 import { EXEMPLOS_INTERFACE } from '../interface';
 import { ESTADOS_PERSONAGEM, ESTILOS_TEXTO, PRESETS_MOVIMENTO, SAIDAS as SAIDAS_PERSONAGEM, TRANSICOES } from '../schema';
@@ -56,9 +57,13 @@ O contexto traz "palavras" numeradas (índice: palavra@segundos). Para cada cena
 Os índices devem crescer e a última cena termina na última palavra. A última cena é a chamada para ação.`,
   texto: `Você é o agente TEXTO. Para cada cena, escreva o texto em tela: até 6 palavras, legível no celular, reforçando a fala daquela cena.
 Marque exatamente UMA palavra ou expressão curta de destaque com asteriscos, de preferência a mais forte da fala (ex.: "Bateria nova em *30 minutos*").`,
-  personagem: `Você é o agente PERSONAGEM. Para cada cena escolha um personagem de "personagensDisponiveis" (id exato) ou null, e o estado.
+  personagem: `Você é o agente PERSONAGEM. Para cada cena escolha o personagem (id exato) e o estado, ou null para a cena sem personagem.
+Onde procurar, nesta ordem:
+1. "personagensDisponiveis": os enviados pelo usuário (fotos de aparelhos, mascote) são os protagonistas, use-os nas cenas principais; depois os desenhados do app (pilha, celular, relógio…).
+2. "emojis": a biblioteca com centenas de personagens por categoria ("id: etiquetas"). Escolha o que melhor conta a fala da cena (ex.: fala de conserto → "ferramentas" ou "tecnico"; de rapidez → "foguete"; de oferta → "fogo" ou "megafone").
+3. Só se nada disso representar bem algo central do vídeo (ex.: o mascote da loja, um produto específico), peça um personagem NOVO em "novos" (no máximo 2) com id "novo-1"/"novo-2" e uma descrição visual curta (o que é, cor, expressão), e use esse id nas cenas. Na dúvida, não crie: devolva "novos": [].
 Estados: ${lista(ESTADOS_PERSONAGEM)} — parado (calmo), quicar (animado), balancar (leve), tremer (problema/medo), tonto (confuso), dormir (cansado/lento), comemorar (vitória/fim).
-Personagens enviados pelo usuário (fotos de aparelhos, mascote) são os protagonistas: use-os nas cenas principais. Varie entre cenas quando fizer sentido.`,
+Varie entre cenas quando fizer sentido; não repita o mesmo emoji em cenas seguidas.`,
   interface: `Você é o agente INTERFACE. Para cada cena, um cartão de UI que reforce a fala, ou null quando não acrescentar nada.
 Use exatamente uma destas sintaxes (troque os valores): ${EXEMPLOS_INTERFACE.map((x) => `"${x}"`).join(', ')}.
 Preço, saúde de bateria, armazenamento, garantia e números só se estiverem no briefing ou na fala. Não repita o mesmo cartão em cenas seguidas.`,
@@ -88,11 +93,44 @@ const INSTRUCAO_AJUSTE = `Você coordena os agentes para atender a um pedido do 
   .map(([a, cs]) => `${a}: ${cs.join('/')}`)
   .join('; ')};
 - cenaId: id da cena, ou null para valer em todas as cenas (ou no projeto inteiro, no caso de trilha e paleta);
-- valor: sempre string. Formatos: dura/zoom/glow/sombra/squash/rigidez/amortecimento/panX/panY/transicaoDura/trilhaVolumeDb = número ("2.4"); ducking/brilho = "true"/"false"; texto com *destaque*; personagem = id de personagensDisponiveis ou "nenhum"; estado = ${lista(ESTADOS_PERSONAGEM)}; interface = sintaxe de cartão (${EXEMPLOS_INTERFACE.slice(0, 6).join(', ')}…) ou "nenhum"; preset = ${lista(PRESETS_MOVIMENTO)}; saida = ${lista(SAIDAS_PERSONAGEM)}; estiloTexto = ${lista(ESTILOS_TEXTO)}; transicao = ${lista(TRANSICOES)}; destaque/claro/escuro/corTexto = #RRGGBB; fundo = "claro"/"escuro"/"destaque"/#RRGGBB; sons = JSON da lista COMPLETA da cena, ex.: [{"nome":"ding-1","tempo":5.74,"volumeDb":0}] com tempo absoluto.
+- valor: sempre string. Formatos: dura/zoom/glow/sombra/squash/rigidez/amortecimento/panX/panY/transicaoDura/trilhaVolumeDb = número ("2.4"); ducking/brilho = "true"/"false"; texto com *destaque*; personagem = id de personagensDisponiveis ou de emojis, "nenhum", ou "novo: descrição visual curta" para desenhar um personagem que não existe (só quando o usuário pedir para criar, ou nada da biblioteca servir); estado = ${lista(ESTADOS_PERSONAGEM)}; interface = sintaxe de cartão (${EXEMPLOS_INTERFACE.slice(0, 6).join(', ')}…) ou "nenhum"; preset = ${lista(PRESETS_MOVIMENTO)}; saida = ${lista(SAIDAS_PERSONAGEM)}; estiloTexto = ${lista(ESTILOS_TEXTO)}; transicao = ${lista(TRANSICOES)}; destaque/claro/escuro/corTexto = #RRGGBB; fundo = "claro"/"escuro"/"destaque"/#RRGGBB; sons = JSON da lista COMPLETA da cena, ex.: [{"nome":"ding-1","tempo":5.74,"volumeDb":0}] com tempo absoluto.
 "Cena 3" é a terceira cena na ordem do tempo. "Mais rápida" pode combinar duração menor (cenas) com mola mais rígida (física).
 "resposta": 1 ou 2 frases em português dizendo o que mudou. Se o pedido não couber nesses campos (ex.: trocar a narração), explique na resposta e não devolva alterações.`;
 
 const ESFORCO: Partial<Record<Etapa, 'low' | 'medium' | 'high'>> = { roteiro: 'medium', ajuste: 'medium', cenas: 'medium' };
+
+/* ───────────── personagem novo, desenhado pela IA ───────────── */
+
+const DesenhoSchema = z.object({ nome: z.string(), svg: z.string() });
+
+const INSTRUCAO_DESENHO = `Você é o ilustrador do Motion Studio. Desenhe UM personagem para comercial animado, no estilo dos emojis 3D fofos (Fluent Emoji): formas simples e arredondadas, volume com gradientes, brilho suave no alto, sombra interna embaixo, olhos grandes e expressivos com reflexo de luz quando for um ser ou objeto com rosto.
+
+Regras do SVG:
+- Um único <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"> com fundo transparente; o personagem ocupa quase todo o quadro, centralizado, com a base perto de y=240.
+- Use só path, circle, ellipse, rect, polygon, g, defs, linearGradient, radialGradient, stop, filter com feGaussianBlur/feOffset/feComposite/feFlood/feMerge, clipPath e mask. Nada de texto, imagem, script, style, animação ou link externo; cores por atributo (fill, stroke, stop-color).
+- Ids únicos com prefixo "p-" (p-corpo, p-brilho…). No máximo uns 60 elementos e 25 mil caracteres.
+- Paleta que conversa com a marca quando fizer sentido.
+"nome": nome curto em português, 1 a 3 palavras (ex.: "Polvo técnico").`;
+
+export async function desenharPersonagem(descricao: string, paleta?: { destaque?: string; escuro?: string }) {
+  const comFallback = COM_FALLBACK.includes(MODELO);
+  const r = await api().beta.messages.parse({
+    model: MODELO,
+    max_tokens: 16000,
+    messages: [
+      {
+        role: 'user',
+        content: [INSTRUCAO_DESENHO, paleta ? `<paleta_da_marca>${JSON.stringify(paleta)}</paleta_da_marca>` : '', `<personagem>\n${descricao}\n</personagem>`].filter(Boolean).join('\n\n'),
+      },
+    ],
+    output_config: { effort: 'medium', format: betaZodOutputFormat(DesenhoSchema) },
+    ...(comFallback ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const } : {}),
+  });
+  if (r.stop_reason === 'refusal') throw new ErroAgente('o modelo recusou este desenho');
+  if (r.stop_reason === 'max_tokens') throw new ErroAgente('o desenho ficou grande demais');
+  if (!r.parsed_output) throw new ErroAgente('resposta fora do formato');
+  return r.parsed_output;
+}
 
 export interface EntradaAgente {
   brief?: Brief;

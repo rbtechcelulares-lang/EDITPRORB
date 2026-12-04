@@ -7,6 +7,9 @@ import { dbParaGanho, duracaoDoSom, urlDaTrilha, urlDoSom } from '@/lib/sons';
  * Caminhos do app ("/sons/x.wav"): no editor ficam como estão; no render local vêm da pasta public
  * do bundle (staticFile); no Lambda, de `base` (o endereço do app na Vercel).
  */
+/** Endereço do app para quem está fundo na árvore (personagens emoji). */
+export const BaseApp = React.createContext<string | undefined>(undefined);
+
 export function absoluta(url: string, base?: string) {
   if (!url.startsWith('/')) return url;
   if (base) return base.replace(/\/$/, '') + url;

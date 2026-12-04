@@ -32,13 +32,17 @@ import {
   type Evento,
   eventoDaAlteracao,
   eventosDoAgente,
+  personagensDisponiveis,
   restringir,
   revisarProjeto,
   rotuloInstancia,
   type Saida,
   SAIDAS,
 } from '@/lib/agentes-partes';
-import { guardarArquivo } from '@/lib/armazenamento';
+import { guardarArquivo, slug } from '@/lib/armazenamento';
+import { briefDoComando, descricaoDoPersonagem, PEDE_PERSONAGEM, PEDE_VIDEO } from '@/lib/comando';
+import { emojiMaisProximo } from '@/lib/emojis';
+import { svgParaDataUrl } from '@/lib/svg-seguro';
 import { novaCena } from '@/lib/exemplo';
 import { r2 } from '@/lib/operacoes';
 import type { Palavra, Projeto } from '@/lib/schema';
@@ -337,7 +341,7 @@ function reserva(etapa: AgenteParalelo, p: Projeto, b: Brief): Saida<AgenteParal
   }
 }
 
-function base64ParaBlob(b64: string, tipo: string): Blob {
+export function base64ParaBlob(b64: string, tipo: string): Blob {
   const bin = atob(b64);
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
@@ -345,6 +349,118 @@ function base64ParaBlob(b64: string, tipo: string): Blob {
 }
 
 const curto = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 140);
+
+/* ───────────────────────── personagem novo ───────────────────────── */
+
+type Desenho = { tipo: 'novo'; id: string; nome: string; url: string } | { tipo: 'emoji'; id: string; nome: string; motivo: string };
+
+function idNovo(nome: string, p: Projeto) {
+  const usados = new Set(personagensDisponiveis(p));
+  const raiz = `ia-${slug(nome) || 'personagem'}`.slice(0, 28);
+  let id = raiz;
+  for (let n = 2; usados.has(id); n++) id = `${raiz}-${n}`;
+  return id;
+}
+
+/**
+ * Desenha um personagem novo com o Claude (SVG limpo, vira data: URL no projeto).
+ * Sem Claude, ou se o desenho falhar, cai no emoji mais parecido da biblioteca.
+ */
+async function desenhar(descricao: string, p: Projeto, evitar: string[] = []): Promise<Desenho | null> {
+  const servicos = await carregarServicos();
+  let motivo = 'modo demonstração';
+  if (servicos.claude) {
+    try {
+      const r = await fetch('/api/agentes/desenhar', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ descricao: descricao.slice(0, 400), paleta: { destaque: p.paleta.destaque, escuro: p.paleta.escuro } }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.erro ?? `erro ${r.status}`);
+      return { tipo: 'novo', id: idNovo(j.nome, p), nome: j.nome, url: svgParaDataUrl(j.svg) };
+    } catch (e) {
+      motivo = `o desenho falhou: ${curto(e)}`;
+    }
+  }
+  const e = emojiMaisProximo(descricao, evitar);
+  return e ? { tipo: 'emoji', id: e.id, nome: e.nome, motivo } : null;
+}
+
+/** Evento do agente Personagem que põe o desenho novo na biblioteca do projeto. */
+const eventoNovo = (d: Extract<Desenho, { tipo: 'novo' }>): Evento => ({
+  agente: 'personagem',
+  acao: `desenhou “${d.nome}”`,
+  aplicar: (p) => (p.ativos.personagens.some((a) => a.id === d.id) ? p : { ...p, ativos: { ...p.ativos, personagens: [...p.ativos.personagens, { id: d.id, nome: d.nome, url: d.url }] } }),
+});
+
+/** Resolve os "novos" que o agente Personagem pediu: desenha cada um e troca o id provisório nas cenas. */
+async function resolverNovos(saida: Saida<'personagem'>, p: Projeto, instancia: string): Promise<{ saida: Saida<'personagem'>; eventos: Evento[]; projeto: Projeto }> {
+  const pedidos = saida.novos.slice(0, 2);
+  if (!pedidos.length) return { saida, eventos: [], projeto: p };
+  const troca = new Map<string, string>();
+  const eventos: Evento[] = [];
+  let projeto = p;
+  for (const n of pedidos) {
+    anotarLog(instancia, `desenhando personagem novo: ${n.descricao.slice(0, 60)}…`);
+    const d = await desenhar(n.descricao, projeto, saida.cenas.map((c) => c.personagem ?? ''));
+    if (!d) continue;
+    troca.set(n.id, d.id);
+    if (d.tipo === 'novo') {
+      const ev = eventoNovo(d);
+      eventos.push(ev);
+      projeto = ev.aplicar(projeto);
+    } else anotarLog(instancia, `${d.motivo} — usei o emoji “${d.nome}”`, { tipo: 'erro' });
+  }
+  const cenas = saida.cenas.map((c) => (c.personagem && troca.has(c.personagem) ? { ...c, personagem: troca.get(c.personagem)! } : c));
+  return { saida: { ...saida, cenas }, eventos, projeto };
+}
+
+/** "Criar com IA" na biblioteca e "cria um personagem…" no chat: desenha e coloca na cena selecionada. */
+export async function criarPersonagem(descricao: string) {
+  const texto = descricao.trim();
+  if (!texto || mt().gerando || mt().ajustando) return;
+  const chave = `gesto:personagem-${Date.now()}`;
+  const inst = proximasInstancias();
+  anotarLog('você', `personagem: ${texto}`, { tipo: 'voce' });
+  setMt({ ajustando: true, inicio: Date.now(), acoes: 0, erro: null });
+  useEditor.setState({ status: 'montando' });
+  pensando.add('personagem');
+  ligarRelogio();
+  try {
+    const p = ed().projeto;
+    const d = await desenhar(texto, p);
+    pensando.delete('personagem');
+    if (!d) {
+      anotarLog('agentes', 'Não achei nada parecido na biblioteca. Descreva com outras palavras (ex.: “um polvo técnico com chave inglesa”).', { tipo: 'resposta' });
+      return;
+    }
+    const cenaId = ed().cenaSelecionadaId || ed().projeto.cenas[0]?.id;
+    const eventos: Evento[] = [];
+    if (d.tipo === 'novo') eventos.push(eventoNovo(d));
+    if (cenaId) {
+      eventos.push({
+        agente: 'personagem',
+        cenaId,
+        acao: `${d.id} na ${cenaId}`,
+        aplicar: (x) => ({ ...x, cenas: x.cenas.map((c) => (c.id === cenaId ? { ...c, personagem: { id: d.id, estado: c.personagem?.estado ?? 'quicar' } } : c)) }),
+      });
+    }
+    enfileirar(eventos, inst.personagem, chave);
+    await filaVazia();
+    anotarLog(
+      d.tipo === 'novo' ? 'agentes' : 'agentes · demo',
+      d.tipo === 'novo'
+        ? `Desenhei “${d.nome}” e coloquei na ${cenaId ?? 'biblioteca'}. Ele fica na biblioteca para usar em outras cenas.`
+        : `${d.motivo[0].toUpperCase() + d.motivo.slice(1)}: usei o emoji “${d.nome}” da biblioteca${cenaId ? ` na ${cenaId}` : ''}. Com a chave do Claude eu desenho um personagem novo.`,
+      { tipo: 'resposta' },
+    );
+  } finally {
+    pensando.clear();
+    setMt({ ajustando: false, fim: Date.now() });
+    useEditor.setState({ status: 'salvo' });
+  }
+}
 
 /* ───────────────────────── gerar com agentes ───────────────────────── */
 
@@ -460,8 +576,16 @@ export async function gerarComAgentes(entrada: Partial<Brief> & { assunto: strin
           anotarLog(inst[a], `Claude falhou (${curto(e)}) — versão automática`, { tipo: 'erro' });
           saida = reserva(a, base, brief);
         }
+        let projetoDoAgente = base;
+        let antes: Evento[] = [];
+        if (a === 'personagem') {
+          const r = await resolverNovos(saida as Saida<'personagem'>, base, inst[a]);
+          saida = r.saida;
+          antes = r.eventos;
+          projetoDoAgente = r.projeto;
+        }
         pensando.delete(a);
-        const evs = eventosDoAgente(a, saida, base, { palavras, duracao });
+        const evs = [...antes, ...eventosDoAgente(a, saida, projetoDoAgente, { palavras, duracao })];
         if (!evs.length) setProgresso(a, 100);
         enfileirar(evs, inst[a], chave);
       }),
@@ -506,9 +630,17 @@ async function revisar(instancia: string, brief?: Brief) {
 
 /* ───────────────────────── chat de ajustes ───────────────────────── */
 
+/** Barra de comando: um pedido em linguagem natural vira o vídeo inteiro, montado pelos 12 agentes. */
+export function gerarPorComando(comando: string) {
+  if (comando.trim().length < 3) return;
+  return gerarComAgentes(briefDoComando(comando));
+}
+
 export async function pedirAjuste(pedido: string) {
   const texto = pedido.trim();
   if (!texto || mt().gerando || mt().ajustando) return;
+  if (PEDE_VIDEO.test(texto)) return gerarPorComando(texto);
+  if (PEDE_PERSONAGEM.test(texto)) return criarPersonagem(descricaoDoPersonagem(texto));
   const servicos = await carregarServicos();
   const chave = `gesto:ajuste-${Date.now()}`;
   const inst = proximasInstancias();
@@ -540,7 +672,23 @@ export async function pedirAjuste(pedido: string) {
 
     const recusas: string[] = [];
     let n = 0;
-    for (const alt of r.alteracoes) {
+    for (const alt0 of r.alteracoes) {
+      let alt = alt0;
+      // "novo: descrição" → desenha o personagem e usa o id dele
+      const novo = alt.campo === 'personagem' ? alt.valor.match(/^\s*novo\s*:\s*(.+)$/i)?.[1] : undefined;
+      if (novo) {
+        pensando.add('personagem');
+        const d = await desenhar(novo, ed().projeto);
+        pensando.delete('personagem');
+        if (!d) {
+          recusas.push(`não consegui criar “${novo}”`);
+          continue;
+        }
+        if (d.tipo === 'novo') enfileirar([eventoNovo(d)], inst.personagem, chave);
+        else anotarLog(inst.personagem, `${d.motivo} — usei o emoji “${d.nome}”`, { tipo: 'erro' });
+        await filaVazia();
+        alt = { ...alt, valor: d.id };
+      }
       const ev = eventoDaAlteracao(alt, ed().projeto);
       if ('erro' in ev) recusas.push(ev.erro);
       else {

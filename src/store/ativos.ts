@@ -4,7 +4,7 @@
 import { apagarDoNavegador, duracaoDoAudio, ehLocal, guardarArquivo, lerDoNavegador, slug, urlParaTocar } from '@/lib/armazenamento';
 import type { Palavra } from '@/lib/schema';
 import { ajustarDuracao } from '@/lib/operacoes';
-import { PERSONAGENS_EMBUTIDOS } from '@/remotion/personagens';
+import { personagensDisponiveis } from '@/lib/agentes-partes';
 import { SONS, TRILHAS_EMBUTIDAS } from '@/lib/sons';
 import { estimarPalavras } from '@/lib/voz';
 import { useEditor } from './editor';
@@ -30,7 +30,7 @@ export async function enviarPersonagens(arquivos: File[]) {
   for (const f of imgs) {
     const url = await guardarArquivo(f);
     const p = st().projeto;
-    const usados = [...Object.keys(PERSONAGENS_EMBUTIDOS), ...p.ativos.personagens.map((a) => a.id)];
+    const usados = personagensDisponiveis(p);
     const id = idUnico(slug(f.name), usados);
     const nome = f.name.replace(/\.[a-z0-9]+$/i, '').slice(0, 28);
     st().alterar((x) => ({ ...x, ativos: { ...x.ativos, personagens: [...x.ativos.personagens, { id, nome, url }] } }), { origem: 'arquivo' });

@@ -112,7 +112,7 @@ export function AgentesLog({ className = '' }: { className?: string }) {
           value={pedido}
           onChange={(e) => setPedido(e.target.value)}
           disabled={ocupado}
-          placeholder={ocupado ? 'Os agentes estão trabalhando…' : 'Peça um ajuste: “deixa a cena 3 mais rápida”'}
+          placeholder={ocupado ? 'Os agentes estão trabalhando…' : 'Ajuste (“cena 3 mais rápida”), “cria um vídeo de…” ou “cria um personagem…”'}
           className="h-7 min-w-0 flex-1 rounded-md border border-ui-borda bg-ui-fundo px-2.5 text-[11.5px] text-st-texto placeholder:text-st-apagado focus:border-ui-acento focus:outline-none disabled:cursor-wait"
         />
         <button

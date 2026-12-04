@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { CATEGORIAS_EMOJI, EMOJIS } from '@/lib/emojis';
 import { EXEMPLOS_INTERFACE } from '@/lib/interface';
 import { type Cena, ESTADOS_PERSONAGEM, palavrasDoTexto } from '@/lib/schema';
 import { corDoSom } from '@/lib/sons';
@@ -209,6 +210,7 @@ function Editor({ camada, cena }: { camada: CamadaId; cena: Cena }) {
         ...Object.entries(PERSONAGENS_EMBUTIDOS).map(([id, p]) => ({ id, nome: p.nome })),
         ...projeto.ativos.personagens.map((a) => ({ id: a.id, nome: a.nome })),
       ];
+      const grupos = Object.entries(CATEGORIAS_EMOJI).map(([cat, c]) => ({ nome: `${c.glyph} ${c.nome}`, itens: EMOJIS.filter((e) => e.categoria === cat) }));
       return (
         <span className="flex min-w-0 items-center gap-1" onClick={parar}>
           {cena.personagem && <Miniatura id={cena.personagem.id} estado={cena.personagem.estado} projeto={projeto} className="h-4 w-4 shrink-0" />}
@@ -221,10 +223,21 @@ function Editor({ camada, cena }: { camada: CamadaId; cena: Cena }) {
             }
           >
             <option value="">— nenhum</option>
-            {opcoes.map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.id}
-              </option>
+            <optgroup label="Do projeto">
+              {opcoes.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.id}
+                </option>
+              ))}
+            </optgroup>
+            {grupos.map((g) => (
+              <optgroup key={g.nome} label={g.nome}>
+                {g.itens.map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {e.glyph} {e.id}
+                  </option>
+                ))}
+              </optgroup>
             ))}
           </select>
           {cena.personagem && (

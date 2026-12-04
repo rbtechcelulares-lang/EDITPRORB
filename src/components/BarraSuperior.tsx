@@ -16,7 +16,11 @@ import {
 } from '@/store/acoes';
 import { enviarSons, enviarTrilha } from '@/store/ativos';
 import { useCenaSelecionada, useEditor } from '@/store/editor';
-import { abrirGerar, useMontagem } from '@/store/montagem';
+import { abrirGerar, gerarPorComando, useMontagem } from '@/store/montagem';
+import { abrirExportar } from '@/store/exportar';
+import { abrirRBTech } from '@/store/rbtech';
+import { Exportar } from './Exportar';
+import { PresetRBTech } from './PresetRBTech';
 import { GerarAgentes } from './GerarAgentes';
 import { Icone } from './ui';
 
@@ -85,8 +89,9 @@ export function BarraSuperior() {
     {
       nome: 'Arquivo',
       itens: [
+        { rotulo: 'Novo anúncio RBTech…', acao: abrirRBTech },
         {
-          rotulo: 'Novo projeto (exemplo)',
+          rotulo: 'Projeto de exemplo',
           acao: () => {
             if (confirm('Trocar o projeto atual pelo exemplo de 3 cenas?')) st().restaurarExemplo();
           },
@@ -135,6 +140,15 @@ export function BarraSuperior() {
     {
       nome: 'Personagem',
       itens: [
+        {
+          rotulo: 'Criar personagem com IA…',
+          acao: () => document.querySelector<HTMLInputElement>('[aria-label="Descreva um personagem novo"]')?.focus(),
+        },
+        {
+          rotulo: 'Buscar emoji na biblioteca…',
+          acao: () => document.querySelector<HTMLInputElement>('[aria-label="Buscar emoji"]')?.focus(),
+        },
+        { separador: true },
         ...Object.entries(PERSONAGENS_EMBUTIDOS).map(([id, p]) => ({
           rotulo: p.nome,
           marcado: cena?.personagem?.id === id,
@@ -219,7 +233,9 @@ export function BarraSuperior() {
         )}
       </div>
 
-      <div className="hidden items-center -space-x-1.5 xl:flex" title="Agentes">
+      <BarraComando />
+
+      <div className="hidden items-center -space-x-1.5 2xl:flex" title="Agentes">
         {AGENTES.map((a) => (
           <span
             key={a.id}
@@ -250,7 +266,7 @@ export function BarraSuperior() {
         <Icone nome="compartilhar" /> <span className="hidden lg:inline">Compartilhar</span>
       </button>
       <button
-        onClick={() => avisar('Exportação MP4 chega na etapa 6')}
+        onClick={abrirExportar}
         className="flex h-7 items-center gap-1.5 rounded-md bg-ui-acento px-3 text-[12px] font-semibold text-white shadow-lg shadow-black/30 hover:brightness-110"
       >
         <Icone nome="exportar" /> {exportando ? 'Exportando…' : 'Exportar'}
@@ -294,6 +310,8 @@ export function BarraSuperior() {
 
       {verAtalhos && <Atalhos fechar={() => setVerAtalhos(false)} />}
       <GerarAgentes />
+      <Exportar />
+      <PresetRBTech />
 
       {aviso && (
         <div className="absolute right-3 top-12 rounded-lg border border-ui-borda bg-ui-painel2 px-3 py-2 text-[12px] text-st-texto shadow-xl">
@@ -411,5 +429,37 @@ function Atalhos({ fechar }: { fechar: () => void }) {
         <p className="mt-3 text-[11px] text-st-apagado">Na timeline: arraste clipes e bordas; Alt desliga o ímã. Ctrl + rolagem dá zoom.</p>
       </div>
     </div>
+  );
+}
+
+/** Comando: descreva o vídeo numa frase e os 12 agentes montam (formato, tom e duração saem da própria frase). */
+function BarraComando() {
+  const [texto, setTexto] = useState('');
+  const ocupado = useMontagem((s) => s.gerando || s.ajustando);
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (texto.trim().length < 3 || ocupado) return;
+        gerarPorComando(texto);
+        setTexto('');
+      }}
+      title="Ex.: “vídeo de 20 s da troca de tela de iPhone em 1 hora, tom urgente” · substitui as cenas atuais (⌘Z desfaz)"
+      className="hidden h-7 w-[min(340px,28vw)] items-center gap-1.5 rounded-md border border-ui-borda bg-ui-painel px-2 focus-within:border-ui-acento lg:flex"
+      data-barra-comando
+    >
+      <span className="text-[var(--acento2)]">
+        <Icone nome="brilho" />
+      </span>
+      <input
+        aria-label="Comando para criar o vídeo"
+        value={texto}
+        disabled={ocupado}
+        onChange={(e) => setTexto(e.target.value)}
+        placeholder={ocupado ? 'Os agentes estão montando…' : 'Descreva o vídeo e aperte Enter'}
+        className="h-full min-w-0 flex-1 bg-transparent text-[12px] text-st-texto outline-none placeholder:text-st-apagado disabled:cursor-wait"
+      />
+      <kbd className="num rounded border border-ui-borda px-1 text-[9.5px] text-st-apagado">↵</kbd>
+    </form>
   );
 }

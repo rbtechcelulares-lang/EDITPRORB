@@ -16,6 +16,7 @@ import {
   demoTexto,
 } from '@/lib/agentes-demo';
 import { BriefSchema, type Etapa, ETAPAS, resumoDoProjeto, revisarProjeto } from '@/lib/agentes-partes';
+import { catalogoParaAgentes } from '@/lib/emojis';
 import { PalavraSchema, ProjetoSchema } from '@/lib/schema';
 import { executarAgente, mensagemDeErro, MODELO, temClaude } from '@/lib/servidor/claude';
 
@@ -67,6 +68,9 @@ export async function POST(req: Request, { params }: { params: { etapa: string }
     contexto = { narracao, duracaoAlvo: brief!.duracao, palavras: pal.map((w, i) => `${i}: ${w.palavra}@${w.inicio.toFixed(2)}`) };
   } else if (etapa === 'revisao') {
     contexto = { ...resumoDoProjeto(projeto!), problemasLocais: revisarProjeto(projeto!) };
+  } else if (etapa === 'personagem' || etapa === 'ajuste') {
+    // só quem escolhe personagem recebe o catálogo de emojis
+    contexto = { ...resumoDoProjeto(projeto!), emojis: catalogoParaAgentes() };
   } else {
     contexto = resumoDoProjeto(projeto!);
   }

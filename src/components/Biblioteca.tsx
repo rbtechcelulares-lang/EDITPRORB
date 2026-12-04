@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { TIPO_ARRASTO_PERSONAGEM, TIPO_ARRASTO_SOM } from '@/lib/arrasto';
+import { TIPO_ARRASTO_SOM } from '@/lib/arrasto';
 import { useUrl } from '@/lib/resolver';
 import { duracaoTotal } from '@/lib/schema';
 import { CATEGORIAS_SOM, SONS, type CategoriaSom, urlDaTrilha, urlDoSom } from '@/lib/sons';
@@ -23,6 +23,7 @@ import {
   trilhaPadrao,
 } from '@/store/ativos';
 import { useCenaSelecionada, useEditor } from '@/store/editor';
+import { arrastarPersonagem, CriarComIA, FaixaEmojis, GradeEmojis } from './BibliotecaEmojis';
 import { Miniatura } from './Miniatura';
 import { Icone, Painel, Slider, Subtitulo } from './ui';
 import { Waveform } from './Waveform';
@@ -46,16 +47,6 @@ function useAplicarPersonagem() {
 
 const categorias = Object.entries(CATEGORIAS_SOM) as [CategoriaSom, { nome: string; cor: string }][];
 const somDaCategoria = (c: CategoriaSom) => SONS.find((s) => s.categoria === c);
-
-function arrastarPersonagem(id: string) {
-  return {
-    draggable: true,
-    onDragStart: (e: React.DragEvent) => {
-      e.dataTransfer.setData(TIPO_ARRASTO_PERSONAGEM, id);
-      e.dataTransfer.effectAllowed = 'copy';
-    },
-  };
-}
 
 function arrastarSom(id: string | undefined) {
   if (!id) return {};
@@ -185,7 +176,10 @@ export function Biblioteca({ className = '' }: { className?: string }) {
         {selPersonagem.input}
         {selSom.input}
 
-        <Subtitulo direita={<span className="num text-[9.5px] text-st-apagado">{personagens.length}</span>}>Personagens</Subtitulo>
+        <Subtitulo direita={<span className="num text-[9.5px] text-st-apagado">{personagens.length}</span>}>Personagens do projeto</Subtitulo>
+        <div className="mb-1.5">
+          <CriarComIA />
+        </div>
         <div className="grid grid-cols-3 gap-1.5">
           {personagens.map((p) => {
             const ativo = cena?.personagem?.id === p.id;
@@ -223,6 +217,9 @@ export function Biblioteca({ className = '' }: { className?: string }) {
             <span className="text-[9.5px]">{selPersonagem.ocupado ? '…' : 'PNG'}</span>
           </button>
         </div>
+
+        <Subtitulo direita={<span className="text-[9.5px] text-st-apagado">Fluent Emoji</span>}>Emojis</Subtitulo>
+        <GradeEmojis />
 
         <Subtitulo
           direita={
@@ -526,6 +523,8 @@ export function BibliotecaFaixa({ className = '' }: { className?: string }) {
               <span className="mt-1 w-full truncate text-center text-[10px] text-st-sutil">{p.nome}</span>
             </button>
           ))}
+          <div className="w-px shrink-0 bg-ui-borda" />
+          <FaixaEmojis />
           <div className="w-px shrink-0 bg-ui-borda" />
           {[
             ...categorias.map(([id, c]) => ({ id: somDaCategoria(id)?.id, nome: c.nome, cor: c.cor, url: somDaCategoria(id) ? urlDoSom(somDaCategoria(id)!.id, []) : null })),
