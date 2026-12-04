@@ -10,6 +10,7 @@ import {
   personagensDisponiveis,
   type Saida,
 } from './agentes-partes';
+import { ANGULOS } from './direcao';
 import { emojiMaisProximo } from './emojis';
 import { slug } from './slug';
 import { type Palavra, type Projeto, palavrasDoTexto } from './schema';
@@ -31,7 +32,11 @@ export function demoRoteiro(b: Brief): Saida<'roteiro'> {
   const base = frases(b.assunto).slice(0, 3).join(' ');
   const corpo = /[.!?…]$/.test(base) ? base : `${base}.`;
   const cta = /whats/i.test(b.assunto) ? '' : ' Chama no WhatsApp e garante o seu.';
-  return { nome, narracao: `${GANCHO[b.tom]} ${corpo}${cta}`.replace(/\s+/g, ' ').trim() };
+  // o ângulo sorteado muda o gancho (POV, pergunta, contagem…)
+  const angulo = ANGULOS.find((a) => a.id === b.direcao?.angulo.split(':')[0]);
+  const tema = b.assunto.split(/[,.:;!?]/)[0].split(/\s+/).slice(0, 5).join(' ');
+  const gancho = angulo ? angulo.gancho(tema) : GANCHO[b.tom];
+  return { nome, narracao: `${gancho} ${corpo}${cta}`.replace(/\s+/g, ' ').trim() };
 }
 
 const NOMES_CENA = ['Gancho', 'Problema', 'Virada', 'Prova', 'Oferta', 'Chamada'];
@@ -143,12 +148,17 @@ const PRESETS = ['quica', 'pop', 'desliza', 'balanca', 'rola'] as const;
 
 export function demoAnim(p: Projeto, b: Brief): Saida<'anim'> {
   const n = p.cenas.length;
+  const d = b.direcao;
   return {
     cenas: p.cenas.map((c, i) => ({
       id: c.id,
-      preset: b.tom === 'premium' ? (i % 2 ? 'desliza' : 'pop') : PRESETS[i % PRESETS.length],
+      preset: d ? d.movimentosDoLook[i % d.movimentosDoLook.length] : b.tom === 'premium' ? (i % 2 ? 'desliza' : 'pop') : PRESETS[i % PRESETS.length],
       saida: i === n - 1 ? 'nenhuma' : b.tom === 'urgente' ? 'encolhe' : 'some',
-      estiloTexto: i === 0 ? 'gigante' : i === n - 1 ? 'linha' : b.tom === 'didatico' ? 'maquina' : 'palavra',
+      estiloTexto: d
+        ? i === 0 && d.estilosDeTextoDoLook.includes('gigante')
+          ? 'gigante'
+          : d.estilosDeTextoDoLook[i % d.estilosDeTextoDoLook.length]
+        : i === 0 ? 'gigante' : i === n - 1 ? 'linha' : b.tom === 'didatico' ? 'maquina' : 'palavra',
     })),
   };
 }
@@ -203,23 +213,33 @@ export function demoLuz(p: Projeto, b: Brief): Saida<'luz'> {
 const TRANS = ['blur', 'wipe', 'zoom', 'desliza', 'flash'] as const;
 
 export function demoCamera(p: Projeto, b: Brief): Saida<'camera'> {
+  const d = b.direcao;
   return {
-    cenas: p.cenas.map((c, i) => ({
-      id: c.id,
-      zoom: [1.06, 1.1, 1.04, 1.08][i % 4],
-      panX: 0,
-      panY: i % 2 ? -20 : 0,
-      transicao: i === 0 ? 'corte' : b.tom === 'premium' ? 'blur' : TRANS[(i - 1) % TRANS.length],
-      transicaoDura: b.tom === 'urgente' ? 0.25 : 0.4,
-    })),
+    cenas: p.cenas.map((c, i) => {
+      const layout = d?.layoutsSugeridos[i % d.layoutsSugeridos.length] ?? 'padrao';
+      return {
+        id: c.id,
+        layout,
+        zoom: layout === 'personagem-gigante' ? 1.03 : [1.06, 1.1, 1.04, 1.08][i % 4],
+        panX: 0,
+        panY: layout === 'padrao' && i % 2 ? -20 : 0,
+        transicao: i === 0 ? 'corte' : d ? d.transicoesDoLook[(i - 1) % d.transicoesDoLook.length] : b.tom === 'premium' ? 'blur' : TRANS[(i - 1) % TRANS.length],
+        transicaoDura: b.tom === 'urgente' ? 0.25 : 0.4,
+      };
+    }),
   };
 }
 
-export function demoCor(p: Projeto): Saida<'cor'> {
+export function demoCor(p: Projeto, b?: Brief): Saida<'cor'> {
   const n = p.cenas.length;
+  const f = b?.direcao?.fundosSugeridos;
   return {
     paleta: { destaque: p.paleta.destaque, claro: p.paleta.claro, escuro: p.paleta.escuro, texto: p.paleta.texto },
-    cenas: p.cenas.map((c, i) => ({ id: c.id, fundo: i === n - 1 ? 'destaque' : i % 2 ? 'escuro' : 'claro' })),
+    cenas: p.cenas.map((c, i) => ({
+      id: c.id,
+      // com direção: ritmo de fundos do look (o último da lista fecha o vídeo)
+      fundo: f?.length ? (i === n - 1 ? f[f.length - 1] : f[i % Math.max(1, f.length - 1)]) : i === n - 1 ? 'destaque' : i % 2 ? 'escuro' : 'claro',
+    })),
   };
 }
 
@@ -278,6 +298,8 @@ export function demoAjuste(pedido: string, p: Projeto): Saida<'ajuste'> {
     if (id) alts.push({ agente: 'personagem', cenaId, campo: 'personagem', valor: id });
   }
   for (const t of ['blur', 'wipe', 'flash', 'desliza'] as const) if (s.includes(t) && /transic/.test(s)) alts.push({ agente: 'camera', cenaId, campo: 'transicao', valor: t });
+  const lay = /texto gigante/.test(s) ? 'texto-gigante' : /personagem gigante|personagem grande/.test(s) ? 'personagem-gigante' : /invert/.test(s) ? 'invertido' : /lado a lado|de lado/.test(s) ? 'lado' : null;
+  if (lay) alts.push({ agente: 'camera', cenaId, campo: 'layout', valor: lay });
 
   return {
     resposta: alts.length

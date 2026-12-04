@@ -89,7 +89,7 @@ export async function POST(req: Request, { params }: { params: { etapa: string }
       som: () => demoSom(p, b),
       luz: () => demoLuz(p, b),
       camera: () => demoCamera(p, b),
-      cor: () => demoCor(p),
+      cor: () => demoCor(p, b),
       revisao: () => demoRevisao(revisarProjeto(p)),
       ajuste: () => demoAjuste(pedido!, p),
     };

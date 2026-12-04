@@ -48,6 +48,7 @@ function linhasCena(c: Cena): string[] {
   }
   if (c.interface) l.push(`  el.interface(${str(c.interface)}${opcoesJanela(c, 'interface')});`);
   l.push(`  el.fundo(${str(c.fundo)});`);
+  if (c.layout !== 'padrao') l.push(`  el.layout(${str(c.layout)});`);
   l.push(
     `  el.movimento(${str(m.preset)}, { x: ${n(m.x)}, y: ${n(m.y)}, escala: ${n(m.escala)}, rotacao: ${n(m.rotacao)}, opacidade: ${n(m.opacidade)}, saida: ${str(m.saida)} });`,
   );

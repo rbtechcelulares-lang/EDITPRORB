@@ -41,7 +41,8 @@ import {
   SAIDAS,
 } from '@/lib/agentes-partes';
 import { guardarArquivo, slug } from '@/lib/armazenamento';
-import { briefDoComando, descricaoDoPersonagem, PEDE_PERSONAGEM, PEDE_VIDEO } from '@/lib/comando';
+import { briefDoComando, descricaoDoPersonagem, lookDoTexto, PEDE_PERSONAGEM, PEDE_VERSAO, PEDE_VIDEO, PEDE_VISUAL } from '@/lib/comando';
+import { aplicarDirecao, direcaoParaAgentes, lembrarLook, looksRecentes, novaSemente, sortearDirecao, vestirProjeto } from '@/lib/direcao';
 import { emojiMaisProximo } from '@/lib/emojis';
 import { svgParaDataUrl } from '@/lib/svg-seguro';
 import { novaCena } from '@/lib/exemplo';
@@ -89,6 +90,9 @@ interface EstadoMontagem {
   cursores: Record<string, Cursor>;
   modalAberto: boolean;
   erro: string | null;
+  /** o último pedido de vídeo (para "Outra versão") e a direção de arte sorteada */
+  ultimoPedido: (Partial<Brief> & { assunto: string }) | null;
+  direcao: { look: string; nomeLook: string; angulo: string; semente: number } | null;
 }
 
 export const useMontagem = create<EstadoMontagem>()(() => ({
@@ -103,6 +107,8 @@ export const useMontagem = create<EstadoMontagem>()(() => ({
   cursores: {},
   modalAberto: false,
   erro: null,
+  ultimoPedido: null,
+  direcao: null,
 }));
 
 const ed = () => useEditor.getState();
@@ -338,7 +344,7 @@ function reserva(etapa: AgenteParalelo, p: Projeto, b: Brief): Saida<AgenteParal
     case 'camera':
       return demoCamera(p, b);
     case 'cor':
-      return demoCor(p);
+      return demoCor(p, b);
   }
 }
 
@@ -367,7 +373,7 @@ function idNovo(nome: string, p: Projeto) {
  * Desenha um personagem novo com o Claude (SVG limpo, vira data: URL no projeto).
  * Sem Claude, ou se o desenho falhar, cai no emoji mais parecido da biblioteca.
  */
-async function desenhar(descricao: string, p: Projeto, evitar: string[] = []): Promise<Desenho | null> {
+async function desenhar(descricao: string, p: Projeto, evitar: string[] = [], traco?: string): Promise<Desenho | null> {
   const servicos = await carregarServicos();
   let motivo = 'modo demonstração';
   if (servicos.claude) {
@@ -375,7 +381,7 @@ async function desenhar(descricao: string, p: Projeto, evitar: string[] = []): P
       const r = await fetch('/api/agentes/desenhar', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ descricao: descricao.slice(0, 400), paleta: { destaque: p.paleta.destaque, escuro: p.paleta.escuro } }),
+        body: JSON.stringify({ descricao: descricao.slice(0, 400), paleta: { destaque: p.paleta.destaque, escuro: p.paleta.escuro }, traco }),
       });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.erro ?? `erro ${r.status}`);
@@ -396,15 +402,22 @@ const eventoNovo = (d: Extract<Desenho, { tipo: 'novo' }>): Evento => ({
 });
 
 /** Resolve os "novos" que o agente Personagem pediu: desenha cada um e troca o id provisório nas cenas. */
-async function resolverNovos(saida: Saida<'personagem'>, p: Projeto, instancia: string): Promise<{ saida: Saida<'personagem'>; eventos: Evento[]; projeto: Projeto }> {
-  const pedidos = saida.novos.slice(0, 2);
+async function resolverNovos(
+  saida: Saida<'personagem'>,
+  p: Projeto,
+  instancia: string,
+  traco?: string,
+): Promise<{ saida: Saida<'personagem'>; eventos: Evento[]; projeto: Projeto }> {
+  const pedidos = saida.novos.slice(0, 3);
   if (!pedidos.length) return { saida, eventos: [], projeto: p };
   const troca = new Map<string, string>();
   const eventos: Evento[] = [];
   let projeto = p;
-  for (const n of pedidos) {
-    anotarLog(instancia, `desenhando personagem novo: ${n.descricao.slice(0, 60)}…`);
-    const d = await desenhar(n.descricao, projeto, saida.cenas.map((c) => c.personagem ?? ''));
+  // os desenhos saem em paralelo (cada um é uma chamada ao Claude)
+  for (const n of pedidos) anotarLog(instancia, `desenhando do zero: ${n.descricao.slice(0, 60)}…`);
+  const desenhos = await Promise.all(pedidos.map((n) => desenhar(n.descricao, p, saida.cenas.map((c) => c.personagem ?? ''), traco)));
+  for (const [k, n] of pedidos.entries()) {
+    const d = desenhos[k];
     if (!d) continue;
     troca.set(n.id, d.id);
     if (d.tipo === 'novo') {
@@ -467,7 +480,20 @@ export async function criarPersonagem(descricao: string) {
 
 export async function gerarComAgentes(entrada: Partial<Brief> & { assunto: string }) {
   if (mt().gerando || mt().ajustando) return;
-  const brief = BriefSchema.parse(entrada);
+  const pedido = BriefSchema.parse(entrada);
+  // direção de arte sorteada: cada geração tem outro look, paleta, layouts e ângulo de roteiro
+  const direcao = sortearDirecao({
+    semente: novaSemente(),
+    tom: pedido.tom,
+    look: pedido.look,
+    angulo: pedido.angulo,
+    recentes: looksRecentes(),
+    destaqueDaMarca: pedido.manterCores ? ed().projeto.paleta.destaque : null,
+    anguloAnterior: mt().direcao?.angulo,
+  });
+  lembrarLook(direcao.look);
+  const brief: Brief = { ...pedido, direcao: direcaoParaAgentes(direcao) };
+  setMt({ ultimoPedido: entrada, direcao: { look: direcao.look, nomeLook: direcao.nomeLook, angulo: direcao.angulo, semente: direcao.semente } });
   const servicos = await carregarServicos();
   const chave = `gesto:agentes-${Date.now()}`;
   const inst = proximasInstancias();
@@ -486,11 +512,12 @@ export async function gerarComAgentes(entrada: Partial<Brief> & { assunto: strin
   });
   anotarLog('você', `gerar: ${brief.assunto.slice(0, 80)}${brief.assunto.length > 80 ? '…' : ''}`, { tipo: 'voce' });
   if (!servicos.claude) anotarLog(inst.revisao, 'modo demonstração: sem ANTHROPIC_API_KEY, os agentes usam regras simples', { tipo: 'erro' });
+  anotarLog(inst.cor, `direção de arte: look ${direcao.nomeLook} · ângulo ${direcao.angulo} · ${direcao.estilo.tipografia}${direcao.estilo.legenda ? ' · legenda' : ''}`);
 
   // começa do zero, mantendo a marca (paleta, logo, fontes, arquivos enviados e trilha)
   ed().alterar(
     (p) => ({
-      ...p,
+      ...aplicarDirecao(p, direcao),
       formato: brief.formato,
       narracao: { texto: '', arquivo: null, voz: null, palavras: [] },
       cenas: [novaCena({ id: 's1', nome: 'montando…', em: 0, dura: brief.duracao })],
@@ -581,7 +608,7 @@ export async function gerarComAgentes(entrada: Partial<Brief> & { assunto: strin
         let projetoDoAgente = base;
         let antes: Evento[] = [];
         if (a === 'personagem') {
-          const r = await resolverNovos(saida as Saida<'personagem'>, base, inst[a]);
+          const r = await resolverNovos(saida as Saida<'personagem'>, base, inst[a], brief.direcao?.tracoDosPersonagensNovos);
           saida = r.saida;
           antes = r.eventos;
           projetoDoAgente = r.projeto;
@@ -632,6 +659,34 @@ async function revisar(instancia: string, brief?: Brief) {
 
 /* ───────────────────────── chat de ajustes ───────────────────────── */
 
+/** Gera de novo o último pedido com outra direção de arte (outro look, paleta, layouts e ângulo). */
+export function outraVersao() {
+  const ultimo = mt().ultimoPedido;
+  if (!ultimo) return;
+  return gerarComAgentes(ultimo);
+}
+
+/**
+ * Novo visual na hora: sorteia outra direção de arte e veste o vídeo atual com ela (mesmo roteiro,
+ * fala e personagens). Não chama o Claude, então é instantâneo e grátis. Desfazível com Ctrl+Z.
+ */
+export function novoVisual(look?: string) {
+  if (mt().gerando || mt().ajustando) return;
+  const p = ed().projeto;
+  const tomAtual = (mt().ultimoPedido?.tom ?? 'divertido') as Brief['tom'];
+  const direcao = sortearDirecao({
+    semente: novaSemente(),
+    tom: tomAtual,
+    look,
+    recentes: [...looksRecentes(), mt().direcao?.look ?? ''].filter(Boolean),
+    destaqueDaMarca: mt().ultimoPedido?.manterCores ? p.paleta.destaque : null,
+  });
+  lembrarLook(direcao.look);
+  setMt({ direcao: { look: direcao.look, nomeLook: direcao.nomeLook, angulo: mt().direcao?.angulo ?? direcao.angulo, semente: direcao.semente } });
+  ed().alterar((q) => vestirProjeto(q, direcao), { origem: 'agente', chave: `gesto:visual-${Date.now()}` });
+  anotarLog('direção', `novo visual: ${direcao.nomeLook} · ${direcao.estilo.tipografia} · fundo ${direcao.estilo.fundo} · destaque ${direcao.estilo.destaque}`, { tipo: 'resposta' });
+}
+
 /** Barra de comando: um pedido em linguagem natural vira o vídeo inteiro, montado pelos 12 agentes. */
 export function gerarPorComando(comando: string) {
   if (comando.trim().length < 3) return;
@@ -643,6 +698,14 @@ export async function pedirAjuste(pedido: string) {
   if (!texto || mt().gerando || mt().ajustando) return;
   if (PEDE_VIDEO.test(texto)) return gerarPorComando(texto);
   if (PEDE_PERSONAGEM.test(texto)) return criarPersonagem(descricaoDoPersonagem(texto));
+  if (PEDE_VERSAO.test(texto) && mt().ultimoPedido) {
+    anotarLog('você', texto, { tipo: 'voce' });
+    return outraVersao();
+  }
+  if (PEDE_VISUAL.test(texto) || (lookDoTexto(texto) && /\b(estilo|look|visual|vibe)\b/i.test(texto))) {
+    anotarLog('você', texto, { tipo: 'voce' });
+    return novoVisual(lookDoTexto(texto) || undefined);
+  }
   const servicos = await carregarServicos();
   const chave = `gesto:ajuste-${Date.now()}`;
   const inst = proximasInstancias();

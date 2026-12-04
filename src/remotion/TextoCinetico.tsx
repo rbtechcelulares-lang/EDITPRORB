@@ -1,7 +1,8 @@
 import React from 'react';
 import { interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
-import { type Cena, type Palavra, palavrasDoTexto } from '@/lib/schema';
-import type { CoresCena } from './cores';
+import { type Cena, type Estilo, estiloPadrao, type Palavra, palavrasDoTexto } from '@/lib/schema';
+import { comAlfa, contraste, type CoresCena } from './cores';
+import { larguraLetra, tipoDoEstilo } from './estilo';
 import type { LayoutCena } from './layout';
 
 const clamp = { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' } as const;
@@ -56,7 +57,9 @@ export const TextoCinetico: React.FC<{
   /** narração (para as palavras entrarem junto com a voz) e onde a janela do texto começa no vídeo */
   voz?: Palavra[];
   inicioAbs?: number;
-}> = ({ cena, layout, cores, fonte, voz = [], inicioAbs = 0 }) => {
+  /** estilo do vídeo: tipografia, maiúsculas e o jeito do destaque */
+  estilo?: Estilo;
+}> = ({ cena, layout, cores, fonte, voz = [], inicioAbs = 0, estilo = estiloPadrao() }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const palavras = palavrasDoTexto(cena.texto);
@@ -65,9 +68,19 @@ export const TextoCinetico: React.FC<{
   const a = cena.animTexto;
   const gigante = a.estilo === 'gigante' || palavras.length === 1;
   const L = layout.texto;
-  // a palavra mais longa tem que caber na largura (≈0,6 em por letra no peso 800)
+  const tipo = tipoDoEstilo(estilo, fonte);
+  // a palavra mais longa tem que caber na largura (largura média da letra na fonte do estilo)
   const maisLonga = Math.max(...palavras.map((p) => p.palavra.length));
-  const tamanho = Math.min(gigante ? L.fonte * 2.1 : palavras.length > 6 ? L.fonte * 0.82 : L.fonte, L.largura / (maisLonga * 0.6));
+  const caixaExtra = estilo.destaque === 'caixa' ? 0.4 : 0;
+  const letra = larguraLetra(tipo, estilo.maiusculas);
+  let tamanho = Math.min(
+    gigante ? L.fonte * 2.1 : palavras.length > 6 ? L.fonte * 0.82 : L.fonte,
+    L.largura / ((maisLonga + caixaExtra) * letra),
+  );
+  // e o bloco inteiro tem que caber na altura da faixa (não invade personagem, cartão nem legenda)
+  for (let k = 0; k < 14 && alturaDoBloco(palavras.map((p) => p.palavra.length + caixaExtra), tamanho, letra, L.largura, tipo.altura) > L.alto; k++) tamanho *= 0.92;
+  // cor do texto dentro da caixa/marca-texto do destaque
+  const sobreDestaque = contraste('#FFFFFF', cores.destaque) >= 3 ? '#FFFFFF' : '#141218';
   const inicio = 0; // o atraso vem da janela do texto (cena.janelas.texto.de)
   const passo = a.estilo === 'linha' ? 0 : Math.round(0.085 * fps);
   const pelaVoz =
@@ -98,11 +111,12 @@ export const TextoCinetico: React.FC<{
         justifyContent: L.alinhar === 'center' ? 'center' : 'flex-start',
         columnGap: tamanho * 0.26,
         rowGap: tamanho * 0.08,
-        fontFamily: `${fonte}, Inter, sans-serif`,
-        fontWeight: 800,
+        fontFamily: `${tipo.familia}, Inter, sans-serif`,
+        fontWeight: tipo.peso,
         fontSize: tamanho,
-        lineHeight: 1.04,
-        letterSpacing: '-0.03em',
+        lineHeight: tipo.altura,
+        letterSpacing: tipo.espaco,
+        textTransform: estilo.maiusculas ? 'uppercase' : undefined,
         color: cores.texto,
       }}
     >
@@ -122,36 +136,102 @@ export const TextoCinetico: React.FC<{
           if (visiveis === 0) return null;
         }
 
+        const d0 = p.destaque ? estilo.destaque : null;
+        // estilo do destaque: cor da letra e o que vai atrás/embaixo dela
+        let corLetra: string | undefined;
+        let extraEstilo: React.CSSProperties = {};
+        let enfeite: React.ReactNode = null;
+        if (d0 === 'sublinhado' || d0 === 'cor') corLetra = cores.destaque;
+        if (d0 === 'sublinhado') {
+          enfeite = (
+            <span
+              style={{
+                position: 'absolute',
+                left: 0,
+                right: 0,
+                bottom: -tamanho * 0.04,
+                height: tamanho * 0.085,
+                borderRadius: tamanho,
+                background: cores.destaque,
+                transformOrigin: 'left center',
+                transform: `scaleX(${sub})`,
+              }}
+            />
+          );
+        } else if (d0 === 'marca-texto') {
+          corLetra = sub > 0.45 ? sobreDestaque : undefined;
+          enfeite = (
+            <span
+              style={{
+                position: 'absolute',
+                left: -tamanho * 0.08,
+                right: -tamanho * 0.08,
+                top: '14%',
+                bottom: '6%',
+                zIndex: -1,
+                background: comAlfa(cores.destaque, 0.92),
+                transformOrigin: 'left center',
+                transform: `scaleX(${sub}) skewX(-6deg)`,
+                borderRadius: tamanho * 0.06,
+              }}
+            />
+          );
+        } else if (d0 === 'caixa') {
+          corLetra = sobreDestaque;
+          extraEstilo = {
+            background: cores.destaque,
+            padding: `0 ${tamanho * 0.16}px`,
+            borderRadius: tamanho * 0.14,
+            boxShadow: `0 ${tamanho * 0.06}px ${tamanho * 0.16}px ${comAlfa('#000000', 0.25)}`,
+          };
+        } else if (d0 === 'contorno') {
+          corLetra = 'transparent';
+          extraEstilo = { WebkitTextStroke: `${Math.max(2, tamanho * 0.035)}px ${cores.destaque}` };
+        } else if (d0 === 'neon') {
+          corLetra = cores.escuro ? '#FFFFFF' : cores.destaque;
+          extraEstilo = {
+            textShadow: `0 0 ${tamanho * 0.06}px ${cores.destaque}, 0 0 ${tamanho * 0.2}px ${cores.destaque}, 0 0 ${tamanho * 0.45}px ${comAlfa(cores.destaque, 0.8)}`,
+          };
+        }
+        const giroCaixa = d0 === 'caixa' ? interpolate(sub, [0, 1], [-8, -2.5], clamp) : 0;
+        const escalaCaixa = d0 === 'caixa' ? interpolate(sub, [0, 1], [0.6, 1], clamp) : 1;
+
         return (
           <span
             key={i}
             style={{
               position: 'relative',
+              zIndex: 0,
               display: 'inline-block',
-              transform: a.estilo === 'maquina' ? undefined : `translateY(${y}px) scale(${escalaGigante})`,
+              transform:
+                a.estilo === 'maquina'
+                  ? undefined
+                  : `translateY(${y}px) scale(${escalaGigante * escalaCaixa}) rotate(${giroCaixa}deg)`,
               opacity: a.estilo === 'maquina' ? 1 : op,
-              color: p.destaque ? cores.destaque : undefined,
+              color: corLetra,
+              ...extraEstilo,
             }}
           >
             {conteudo}
-            {p.destaque && (
-              <span
-                style={{
-                  position: 'absolute',
-                  left: 0,
-                  right: 0,
-                  bottom: -tamanho * 0.04,
-                  height: tamanho * 0.085,
-                  borderRadius: tamanho,
-                  background: cores.destaque,
-                  transformOrigin: 'left center',
-                  transform: `scaleX(${sub})`,
-                }}
-              />
-            )}
+            {enfeite}
           </span>
         );
       })}
     </div>
   );
 };
+
+/** Altura estimada do texto quebrado em linhas (largura média por letra; mesmo gap do flex). */
+function alturaDoBloco(letras: number[], tamanho: number, letra: number, largura: number, alturaLinha: number) {
+  const gap = tamanho * 0.26;
+  let linhas = 1;
+  let atual = 0;
+  for (const n of letras) {
+    const lw = n * letra * tamanho;
+    if (atual > 0 && atual + gap + lw > largura) {
+      linhas++;
+      atual = lw;
+    } else atual += (atual > 0 ? gap : 0) + lw;
+  }
+  return linhas * tamanho * alturaLinha + (linhas - 1) * tamanho * 0.08;
+}

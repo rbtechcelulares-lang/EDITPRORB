@@ -155,6 +155,39 @@ export const JANELAS_PADRAO = {
 
 export type ElementoComJanela = keyof typeof JANELAS_PADRAO;
 
+/* ───────────────────────── estilo (direção de arte do vídeo) ───────────────────────── */
+
+/** desenho do fundo de todas as cenas */
+export const FUNDOS_ESTILO = ['suave', 'malha', 'grade', 'listras', 'raios', 'bolinhas', 'ondas', 'liso'] as const;
+/** família do texto em tela (fontes em src/remotion/estilo.ts) */
+export const TIPOGRAFIAS = ['inter', 'condensada', 'serifa', 'arredondada', 'grotesca', 'mono'] as const;
+/** como a palavra-destaque aparece */
+export const DESTAQUES_TEXTO = ['sublinhado', 'marca-texto', 'caixa', 'cor', 'contorno', 'neon'] as const;
+/** acabamento do personagem: sombra no chão, adesivo (contorno branco) ou brilho */
+export const ACABAMENTOS = ['sombra', 'adesivo', 'brilho'] as const;
+export const TEXTURAS = ['nenhuma', 'grao', 'linhas', 'pontos'] as const;
+/** onde personagem, texto e cartão ficam em cada cena */
+export const LAYOUTS = ['padrao', 'invertido', 'texto-gigante', 'personagem-gigante', 'lado'] as const;
+
+export const EstiloSchema = z.object({
+  /** nome do look sorteado (ex.: "neon"), só para mostrar */
+  look: z.string().default('clássico'),
+  fundo: z.enum(FUNDOS_ESTILO).default('suave'),
+  tipografia: z.enum(TIPOGRAFIAS).default('inter'),
+  maiusculas: z.boolean().default(false),
+  destaque: z.enum(DESTAQUES_TEXTO).default('sublinhado'),
+  personagem: z.enum(ACABAMENTOS).default('sombra'),
+  textura: z.enum(TEXTURAS).default('nenhuma'),
+  /** legenda da fala embaixo, palavra por palavra (estilo Reels) */
+  legenda: z.boolean().default(false),
+  /** barra de progresso no topo */
+  barra: z.boolean().default(false),
+  /** a tela treme nos sons de impacto */
+  tremor: z.boolean().default(false),
+});
+export type Estilo = z.infer<typeof EstiloSchema>;
+export const estiloPadrao = (): Estilo => EstiloSchema.parse({});
+
 /** "claro" | "escuro" | cor sólida em hex */
 export const FundoSchema = z.union([z.literal('claro'), z.literal('escuro'), Hex]);
 export type Fundo = z.infer<typeof FundoSchema>;
@@ -173,6 +206,8 @@ export const CenaSchema = z.object({
   /** cartão de UI em texto livre: "bateria 12%", "contador 100→12", "relógio 07:40"… */
   interface: z.string().nullable(),
   fundo: FundoSchema,
+  /** composição da cena (onde personagem, texto e cartão ficam) */
+  layout: z.enum(LAYOUTS).default('padrao'),
   movimento: MovimentoSchema,
   camera: CameraSchema,
   transicao: TransicaoSchema,
@@ -215,6 +250,8 @@ export const ProjetoSchema = z.object({
   logo: z.string().nullable(),
   /** onde a logo aparece: no canto o tempo todo, grande no fim, ou escondida */
   logoModo: z.enum(['canto', 'fim', 'oculto']).default('canto'),
+  /** direção de arte: fundo, tipografia, destaque, acabamento, textura, legenda… */
+  estilo: EstiloSchema.default(estiloPadrao),
   trilha: TrilhaSchema,
   narracao: NarracaoSchema,
   ativos: z.object({

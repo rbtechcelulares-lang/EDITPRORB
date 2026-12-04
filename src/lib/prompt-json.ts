@@ -11,6 +11,7 @@
  */
 import { type Brief, BriefSchema, TONS } from './agentes-partes';
 import { type Projeto, ProjetoSchema } from './schema';
+import { ANGULOS, lookPorId } from './direcao';
 
 export type JsonDoEditor =
   | { tipo: 'projeto'; projeto: Projeto }
@@ -21,7 +22,16 @@ type Obj = Record<string, unknown>;
 const ehObjeto = (x: unknown): x is Obj => !!x && typeof x === 'object' && !Array.isArray(x);
 const semAcento = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 
-const CAMPOS = ['assunto', 'narracao', 'publico', 'tom', 'duracao', 'formato', 'voz', 'nome', 'instrucoes', 'cenas', 'personagens'] as const;
+const CAMPOS = ['assunto', 'narracao', 'publico', 'tom', 'duracao', 'formato', 'voz', 'nome', 'instrucoes', 'cenas', 'personagens', 'look', 'angulo'] as const;
+/** chaves escritas de outro jeito → campo do briefing */
+const APELIDOS: Record<string, string> = {
+  estilo: 'look',
+  visual: 'look',
+  criarpersonagens: 'criarPersonagens',
+  personagensnovos: 'criarPersonagens',
+  mantercores: 'manterCores',
+  coresdamarca: 'manterCores',
+};
 const FORMATO_POR_NOME: Record<string, string> = { vertical: '9:16', reels: '9:16', stories: '9:16', horizontal: '16:9', paisagem: '16:9', feed: '4:5', retrato: '4:5' };
 
 /** Deixa o prompt escrito à mão no formato do briefing (sem mudar o sentido de nada). */
@@ -29,8 +39,17 @@ function normalizarPrompt(bruto: Obj): Obj {
   const o: Obj = {};
   for (const [k, v] of Object.entries(bruto)) {
     const chave = semAcento(k);
+    const apelido = APELIDOS[chave.replace(/[\s_-]+/g, '')];
     if ((CAMPOS as readonly string[]).includes(chave)) o[chave] = v;
+    else if (apelido && !(apelido in o)) o[apelido] = v;
   }
+  // look pelo nome ("Retrô", "neon"); "aleatório"/"sortear" ou desconhecido = sortear
+  if (typeof o.look === 'string') o.look = lookPorId(o.look)?.id ?? '';
+  else delete o.look;
+  if (typeof o.angulo === 'string') {
+    const a = semAcento(o.angulo).replace(/\s+e\s+/g, '-').replace(/\s+/g, '-');
+    o.angulo = ANGULOS.find((x) => x.id === a)?.id ?? '';
+  } else delete o.angulo;
   if (typeof o.tom === 'string') {
     const t = semAcento(o.tom);
     o.tom = (TONS as readonly string[]).find((x) => x === t) ?? o.tom;

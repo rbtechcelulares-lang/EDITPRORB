@@ -8,6 +8,10 @@ import '@fontsource/inter/900.css';
 import '@fontsource/jetbrains-mono/400.css';
 import '@fontsource/jetbrains-mono/600.css';
 import '@fontsource/jetbrains-mono/700.css';
+import '@fontsource/anton/400.css';
+import '@fontsource/dm-serif-display/400.css';
+import '@fontsource/fredoka/700.css';
+import '@fontsource/space-grotesk/700.css';
 import './globals.css';
 
 export const metadata: Metadata = {

@@ -39,7 +39,8 @@ const XADREZ: React.CSSProperties = {
 export const CenaView: React.FC<{ cena: Cena; projeto: Projeto; ocultas?: string[] }> = ({ cena, projeto, ocultas = [] }) => {
   const frame = useCurrentFrame();
   const { fps, width, height } = useVideoConfig();
-  const layout = layoutDoFormato(projeto.formato, width, height);
+  const estilo = projeto.estilo;
+  const layout = layoutDoFormato(projeto.formato, width, height, cena.layout, estilo.legenda);
   const cores = coresDaCena(cena, projeto.paleta);
   const total = Math.max(1, Math.round(cena.dura * fps));
   const jp = janelaEfetiva(cena, 'personagem');
@@ -51,6 +52,23 @@ export const CenaView: React.FC<{ cena: Cena; projeto: Projeto; ocultas?: string
   const zoom = 1 + (cena.camera.zoom - 1) * pc;
   const panX = cena.camera.panX * pc;
   const panY = cena.camera.panY * pc;
+
+  // tremida + soco de zoom nos sons de impacto (estilo com "tremor")
+  let tremX = 0;
+  let tremY = 0;
+  let soco = 1;
+  if (estilo.tremor) {
+    const tl = frame / fps;
+    for (const s of cena.sons) {
+      if (!/impacto|caixa|ding|notificacao|sucesso/.test(s.nome)) continue;
+      const dt = tl - (s.tempo - cena.em);
+      if (dt < 0 || dt > 0.32) continue;
+      const k = (1 - dt / 0.32) ** 2;
+      tremX += (random(`tx${frame}`) - 0.5) * 2 * k * width * 0.012;
+      tremY += (random(`ty${frame}`) - 0.5) * 2 * k * width * 0.012;
+      soco = Math.max(soco, 1 + 0.07 * k);
+    }
+  }
 
   // transição de entrada
   const dT = Math.max(1, Math.round(cena.transicao.dura * fps));
@@ -100,12 +118,12 @@ export const CenaView: React.FC<{ cena: Cena; projeto: Projeto; ocultas?: string
       )}
       <AbsoluteFill
         style={{
-          transform: `translateX(${deslocX}px) scale(${zoom * escalaT}) translate(${-panX}px, ${-panY}px)`,
+          transform: `translate(${deslocX + tremX}px, ${tremY}px) scale(${zoom * escalaT * soco}) translate(${-panX}px, ${-panY}px)`,
           filter: [filtro, borraX > 0.5 ? `url(#${idBlur})` : ''].filter(Boolean).join(' ') || undefined,
           opacity: opT,
         }}
       >
-        {ocultas.includes('fundo') ? <AbsoluteFill style={XADREZ} /> : <Fundo cena={cena} paleta={projeto.paleta} cores={cores} />}
+        {ocultas.includes('fundo') ? <AbsoluteFill style={XADREZ} /> : <Fundo cena={cena} paleta={projeto.paleta} cores={cores} estilo={estilo.fundo} />}
         {cena.luz.brilho && !ocultas.includes('personagem') && (
           <Brilhos frame={frame} layout={layout} cor={cores.escuro ? '#FFFFFF' : cores.destaque} />
         )}
@@ -128,6 +146,7 @@ export const CenaView: React.FC<{ cena: Cena; projeto: Projeto; ocultas?: string
               fonte={projeto.fontes.titulo}
               voz={projeto.narracao.palavras}
               inicioAbs={cena.em + jt.de}
+              estilo={estilo}
             />
           </Janela>
         )}

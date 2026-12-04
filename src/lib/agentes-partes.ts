@@ -27,6 +27,7 @@ import {
   ProjetoSchema,
   SAIDAS as SAIDAS_PERSONAGEM,
   type Som,
+  LAYOUTS,
   TRANSICOES,
 } from './schema';
 import { SONS } from './sons';
@@ -50,6 +51,19 @@ export const DicaCenaSchema = z.object({
   personagem: z.string().trim().min(1).max(60).optional(),
 });
 
+/** A direção de arte sorteada (src/lib/direcao.ts), resumida para os agentes. */
+export const DirecaoBriefSchema = z.object({
+  look: z.string(),
+  angulo: z.string(),
+  layoutsSugeridos: z.array(z.enum(LAYOUTS)),
+  fundosSugeridos: z.array(z.string()),
+  transicoesDoLook: z.array(z.enum(TRANSICOES)),
+  estilosDeTextoDoLook: z.array(z.enum(ESTILOS_TEXTO)),
+  movimentosDoLook: z.array(z.enum(PRESETS_MOVIMENTO)),
+  tracoDosPersonagensNovos: z.string(),
+});
+export type DirecaoBrief = z.infer<typeof DirecaoBriefSchema>;
+
 export const BriefSchema = z.object({
   /** o que o vídeo vende ou conta */
   assunto: z.string().trim().min(3, 'conte do que é o vídeo').max(2000),
@@ -68,6 +82,16 @@ export const BriefSchema = z.object({
   instrucoes: z.array(z.string().trim().min(1).max(300)).max(12).default([]),
   /** dicas por cena, na ordem (a 1ª vale para a cena 1…): o que vier aqui vence a escolha dos agentes */
   cenas: z.array(DicaCenaSchema).max(6).default([]),
+  /** look pedido ("neon", "pop", "editorial"…); vazio = sortear um diferente a cada vídeo */
+  look: z.string().trim().max(30).default(''),
+  /** ângulo do roteiro ("pov", "pergunta", "contagem"…); vazio = sortear */
+  angulo: z.string().trim().max(30).default(''),
+  /** a IA desenha personagens novos do zero (com o Claude) em vez de só usar a biblioteca */
+  criarPersonagens: z.boolean().default(true),
+  /** mantém a cor de destaque da marca */
+  manterCores: z.boolean().default(false),
+  /** preenchida pelo app: a direção de arte sorteada para este vídeo */
+  direcao: DirecaoBriefSchema.optional(),
 });
 export type DicaCena = z.infer<typeof DicaCenaSchema>;
 export type Brief = z.infer<typeof BriefSchema>;
@@ -112,6 +136,7 @@ export const CAMPOS_AJUSTE = [
   'panY',
   'transicao',
   'transicaoDura',
+  'layout',
   'destaque',
   'claro',
   'escuro',
@@ -130,7 +155,7 @@ export const CAMPOS_DO_AGENTE: Record<Exclude<AgenteId, 'voz' | 'revisao'>, Camp
   fisica: ['rigidez', 'amortecimento', 'squash'],
   som: ['sons', 'trilhaVolumeDb', 'ducking'],
   luz: ['glow', 'sombra', 'brilho'],
-  camera: ['zoom', 'panX', 'panY', 'transicao', 'transicaoDura'],
+  camera: ['zoom', 'panX', 'panY', 'transicao', 'transicaoDura', 'layout'],
   cor: ['destaque', 'claro', 'escuro', 'corTexto', 'fundo'],
 };
 const AGENTES_AJUSTE = Object.keys(CAMPOS_DO_AGENTE) as (keyof typeof CAMPOS_DO_AGENTE)[];
@@ -159,7 +184,7 @@ export const SAIDAS = {
   luz: z.object({ cenas: z.array(z.object({ id, glow: z.number(), sombra: z.number(), brilho: z.boolean() })) }),
   camera: z.object({
     cenas: z.array(
-      z.object({ id, zoom: z.number(), panX: z.number(), panY: z.number(), transicao: z.enum(TRANSICOES), transicaoDura: z.number() }),
+      z.object({ id, layout: z.enum(LAYOUTS), zoom: z.number(), panX: z.number(), panY: z.number(), transicao: z.enum(TRANSICOES), transicaoDura: z.number() }),
     ),
   }),
   cor: z.object({
@@ -239,7 +264,7 @@ export function restringir(agente: AgenteId, antes: Projeto, depois: Projeto): P
     case 'luz':
       return cenasCom(antes, depois, (a, d) => ({ ...a, luz: d.luz }));
     case 'camera':
-      return cenasCom(antes, depois, (a, d) => ({ ...a, camera: d.camera, transicao: d.transicao }));
+      return cenasCom(antes, depois, (a, d) => ({ ...a, camera: d.camera, transicao: d.transicao, layout: d.layout }));
     case 'cor':
       return { ...cenasCom(antes, depois, (a, d) => ({ ...a, fundo: d.fundo })), paleta: depois.paleta };
     case 'voz':
@@ -516,11 +541,12 @@ export function eventosDoAgente<E extends Etapa>(etapa: E, saidaBruta: Saida<E>,
         return {
           agente: 'camera',
           cenaId: c.id,
-          acao: `zoom ${camera.zoom.toFixed(2)}${tipo !== 'corte' ? ` · ${tipo} ${dura.toFixed(2).replace('.', ',')} s` : ''}`,
+          acao: `${c.layout !== 'padrao' ? `layout ${c.layout} · ` : ''}zoom ${camera.zoom.toFixed(2)}${tipo !== 'corte' ? ` · ${tipo} ${dura.toFixed(2).replace('.', ',')} s` : ''}`,
           // o wipe usa a cor de destaque da paleta
           aplicar: (p: Projeto) =>
             naCena(c.id, (x) => ({
               ...x,
+              layout: c.layout,
               camera,
               transicao: { tipo, dura, cor: tipo === 'wipe' ? x.transicao.cor ?? p.paleta.destaque : null },
             }))(p),
@@ -689,6 +715,11 @@ export function eventoDaAlteracao(alt: Alteracao, p: Projeto): Evento | { erro: 
       const n = Math.round(limitar(num(v), -200, 200));
       const campo = alt.campo;
       return ev(`${campo} ${n}`, emTodas((c) => ({ ...c, camera: { ...c.camera, [campo]: n } })));
+    }
+    case 'layout': {
+      const l = LAYOUTS.find((x) => x === v.trim());
+      if (!l) return { erro: `layout “${v}” não existe (use ${LAYOUTS.join(', ')})` };
+      return ev(`layout ${l}`, emTodas((c) => ({ ...c, layout: l })));
     }
     case 'transicao': {
       const e = TRANSICOES.find((x) => x === v.trim());

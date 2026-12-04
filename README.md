@@ -99,6 +99,34 @@ Escreva o vídeo numa frase na **barra de comando** do topo (“Descreva o víde
 (“cria um vídeo de 20 s da troca de tela de iPhone, tom urgente”): formato (9:16, 16:9, 4:5), tom e duração
 saem da própria frase e os 12 agentes montam tudo ao vivo. No chat, “cria um personagem…” desenha um personagem.
 
+### Direção de arte: cada comando sai com outra cara
+
+Cada geração sorteia uma **direção de arte** (`src/lib/direcao.ts`), e o mesmo comando dá um vídeo diferente
+a cada vez:
+
+- **12 looks** (Neon, Pop, Editorial, Tech, Aurora, Oferta, Minimal, Retrô, Verão, Luxo, Story, Clássico).
+  Cada um combina fundo animado (malha de gradiente, grade, listras, raios, bolinhas, ondas…), tipografia
+  (Inter, Anton, DM Serif, Fredoka, Space Grotesk, JetBrains Mono), estilo de destaque (sublinhado,
+  marca-texto, caixa, cor, contorno, neon), acabamento do personagem (sombra, adesivo, brilho), textura (grão,
+  scanlines, retícula), legenda estilo Reels, barra de progresso e tremor no impacto. Cada look tem várias
+  paletas.
+- **5 layouts por cena** (padrão, invertido, texto gigante, personagem gigante, lado a lado). O texto
+  encolhe até caber na sua faixa, sem invadir personagem, cartão ou legenda.
+- **8 ângulos de roteiro** (pergunta, POV, contagem, antes e depois, mito, segredo, desafio, história de
+  cliente).
+- **Personagens desenhados do zero**: o agente Personagem pede até 3 personagens novos no traço do look, e o
+  Claude desenha todos em paralelo.
+- O sorteio puxa looks que combinam com o tom e evita os últimos 4 usados. As combinações com as paletas,
+  layouts, transições e ângulos passam de milhões.
+
+Comandos e botões:
+
+- No comando: “cria um vídeo… **estilo neon**”, “… **POV**”, “… **3 motivos**”, “… **antes e depois**”.
+- **Novo visual** (topo, ou menu **Visual**): veste o vídeo atual com outro look na hora, sem refazer o
+  roteiro e sem gastar crédito. Ctrl+Z desfaz. O menu Visual também escolhe um look pelo nome.
+- **Outra versão**: os agentes refazem o último pedido com outra direção, outro ângulo e personagens novos.
+- No chat: “muda o visual”, “troca o estilo pra luxo”, “faz outra versão”.
+
 ### Prompt em JSON
 
 **Arquivo → Abrir JSON…** aceita o projeto pronto **ou um prompt**: um `.json` com o pedido do vídeo, que vai
@@ -128,6 +156,8 @@ direto para os 12 agentes. Exemplo pronto: `public/exemplos/anuncio-reparo-simpl
 - `instrucoes` vão para os agentes do Claude como pedidos de direção (som, luz, transições…).
 - Chaves com acento (“narração”, “cartão”) também valem; `"personagens": ["a", "b"]` é um atalho para o
   personagem de cada cena.
+- Direção de arte (opcional): `"look": "neon"` (ou `"estilo"`; vazio = sortear), `"angulo": "pov"`,
+  `"criarPersonagens": true` (desenha personagens novos) e `"manterCores": true` (mantém o destaque da marca).
 
 ### Personagens: biblioteca de emojis e personagens novos
 
@@ -136,8 +166,8 @@ direto para os 12 agentes. Exemplo pronto: `public/exemplos/anuncio-reparo-simpl
   catálogo (`src/lib/emojis.json`, com etiquetas de uso) e escolhem o que conta melhor cada fala.
 - **Criar com IA**: descreva (“polvo técnico com chave inglesa”) e o Claude desenha um personagem novo em SVG
   no estilo dos emojis; o SVG passa por uma limpeza (`src/lib/svg-seguro.ts`) e fica guardado no projeto.
-  Durante a montagem, o agente Personagem também pode pedir até 2 personagens novos quando nada da
-  biblioteca serve. Sem a chave do Claude, o app usa o emoji mais parecido.
+  Durante a montagem, o agente Personagem desenha até 3 personagens novos no traço do look sorteado
+  (com `criarPersonagens`, o padrão nos comandos), em paralelo. Sem a chave do Claude, o app usa o emoji mais parecido.
 - `npm run baixar-emojis` baixa de novo os SVGs a partir da lista (só se você mudar `src/lib/emojis.json`).
 
 ### Modelo RBTech

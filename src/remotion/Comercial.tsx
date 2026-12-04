@@ -4,6 +4,7 @@ import type { Projeto } from '@/lib/schema';
 import { Audios, BaseApp } from './Audios';
 import { CenaView } from './CenaView';
 import { LogoMarca } from './Logo';
+import { BarraProgresso, Legenda, Textura } from './Sobreposicoes';
 
 /** Composição raiz: cada cena é uma <Sequence> no seu tempo (em/dura). */
 /**
@@ -28,6 +29,9 @@ export const Comercial: React.FC<PropsComercial> = ({ projeto, ocultas, base }) 
         </Sequence>
       ))}
       </BaseApp.Provider>
+      <Textura tipo={projeto.estilo.textura} />
+      {projeto.estilo.legenda && !ocultas?.includes('texto') && <Legenda projeto={projeto} />}
+      {projeto.estilo.barra && <BarraProgresso projeto={projeto} />}
       <LogoMarca projeto={projeto} />
       <Audios projeto={projeto} base={base} semEfeitos={ocultas?.includes('som')} />
     </AbsoluteFill>

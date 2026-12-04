@@ -151,7 +151,19 @@ export const Personagem: React.FC<{
 
   const altura = Math.max(0, -ty) / (tam * 0.8);
   const sombraEscala = Math.max(0.35, 1 - altura);
-  const glow = cena.luz.glow > 0 ? `drop-shadow(0 0 ${cena.luz.glow * tam * 0.12}px ${comAlfa(cores.destaque, 0.55 * cena.luz.glow)})` : '';
+  const acab = projeto.estilo?.personagem ?? 'sombra';
+  const forcaGlow = acab === 'brilho' ? Math.max(0.6, cena.luz.glow) : cena.luz.glow;
+  const glow =
+    forcaGlow > 0
+      ? `drop-shadow(0 0 ${forcaGlow * tam * (acab === 'brilho' ? 0.16 : 0.12)}px ${comAlfa(cores.destaque, (acab === 'brilho' ? 0.8 : 0.55) * forcaGlow)})`
+      : '';
+  // adesivo: contorno branco grosso (4 sombras duras) e uma sombra curta, como figurinha
+  const borda = tam * 0.018;
+  const adesivo =
+    acab === 'adesivo'
+      ? [`${borda}px 0 0`, `-${borda}px 0 0`, `0 ${borda}px 0`, `0 -${borda}px 0`].map((o) => `drop-shadow(${o} #FFFFFF)`).join(' ') +
+        ` drop-shadow(0 ${tam * 0.02}px ${tam * 0.025}px ${comAlfa('#000000', 0.28)})`
+      : '';
   const filtro = [borrar ? `url(#${idFiltro})` : '', glow].filter(Boolean).join(' ');
 
   const id = cena.personagem.id;
@@ -168,8 +180,8 @@ export const Personagem: React.FC<{
           </filter>
         </svg>
       )}
-      {/* sombra no chão */}
-      <div
+      {/* sombra no chão (o adesivo e o brilho não têm) */}
+      {acab === 'sombra' && <div
         style={{
           position: 'absolute',
           left: tam * 0.2,
@@ -182,17 +194,18 @@ export const Personagem: React.FC<{
           transform: `translateX(${tx}px) scale(${sombraEscala * m.escala})`,
           opacity: op * m.opacidade,
         }}
-      />
+      />}
       <div
         style={{
           position: 'absolute',
           inset: 0,
           transformOrigin: '50% 95%',
-          transform: `translate(${tx}px, ${ty}px) rotate(${rot + m.rotacao}deg) scale(${sx * m.escala}, ${sy * m.escala})`,
+          transform: `translate(${tx}px, ${ty}px) rotate(${rot + m.rotacao + (acab === 'adesivo' ? -4 : 0)}deg) scale(${sx * m.escala}, ${sy * m.escala})`,
           opacity: op * m.opacidade,
           filter: filtro || undefined,
         }}
       >
+        <div style={{ position: 'absolute', inset: 0, filter: adesivo || undefined }}>
         {embutido ? (
           <embutido.Componente frame={frame} expressao={expressaoDoEstado(estado)} />
         ) : imagem ? (
@@ -216,6 +229,7 @@ export const Personagem: React.FC<{
             {id}
           </div>
         )}
+        </div>
         {extras}
       </div>
     </div>

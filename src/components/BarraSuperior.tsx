@@ -17,7 +17,8 @@ import {
 } from '@/store/acoes';
 import { enviarSons, enviarTrilha } from '@/store/ativos';
 import { useCenaSelecionada, useEditor } from '@/store/editor';
-import { abrirGerar, gerarComAgentes, gerarPorComando, useMontagem } from '@/store/montagem';
+import { abrirGerar, gerarComAgentes, gerarPorComando, novoVisual, outraVersao, useMontagem } from '@/store/montagem';
+import { LOOKS } from '@/lib/direcao';
 import { abrirExportar } from '@/store/exportar';
 import { abrirRBTech } from '@/store/rbtech';
 import { Exportar } from './Exportar';
@@ -51,6 +52,7 @@ export function BarraSuperior() {
   const sons = useRef<HTMLInputElement>(null);
   const trilha = useRef<HTMLInputElement>(null);
   const ocupado = useMontagem((s) => s.gerando || s.ajustando);
+  const temPedido = useMontagem((s) => !!s.ultimoPedido);
   const acoesAgentes = useMontagem((s) => s.acoes);
   const agentesProntos = useEditor((s) => AGENTES.filter((a) => (s.progresso[a.id] ?? 0) >= 100).length);
 
@@ -205,6 +207,20 @@ export function BarraSuperior() {
       ],
     },
     {
+      nome: 'Visual',
+      itens: [
+        { rotulo: 'Novo visual sorteado (instantâneo)', desabilitado: ocupado, acao: () => novoVisual() },
+        { rotulo: 'Outra versão completa (agentes refazem tudo)', desabilitado: ocupado || !temPedido, acao: () => outraVersao() },
+        { separador: true },
+        ...LOOKS.map((l) => ({
+          rotulo: `${l.nome} · ${l.descricao.split(/[,.:]/)[0]}`,
+          marcado: projeto.estilo.look === l.nome,
+          desabilitado: ocupado,
+          acao: () => novoVisual(l.id),
+        })),
+      ],
+    },
+    {
       nome: 'Exibir',
       itens: [
         { rotulo: 'Modo Studio (tela larga)', marcado: modo === 'studio', acao: () => st().setModo('studio') },
@@ -246,6 +262,12 @@ export function BarraSuperior() {
         ) : (
           <span className="whitespace-nowrap text-st-sutil">
             salvo · <span className="num">{projeto.cenas.length}</span> cenas
+            {projeto.estilo.look && projeto.estilo.look !== 'clássico' && (
+              <span className="hidden xl:inline" data-look-atual>
+                {' '}
+                · look <b className="font-semibold text-st-texto">{projeto.estilo.look}</b>
+              </span>
+            )}
           </span>
         )}
       </div>
@@ -265,6 +287,26 @@ export function BarraSuperior() {
         ))}
       </div>
 
+      <button
+        onClick={() => novoVisual()}
+        disabled={ocupado}
+        title="Novo visual: sorteia outro look (fundo, fonte, destaque, paleta, layouts, transições) e veste o vídeo atual. Instantâneo e grátis; Ctrl+Z desfaz."
+        className="flex h-7 items-center gap-1.5 rounded-md border border-ui-borda px-2.5 text-[12px] text-st-texto hover:bg-ui-painel2 disabled:opacity-50"
+        data-novo-visual
+      >
+        <Icone nome="raio" /> <span className="hidden lg:inline">Novo visual</span>
+      </button>
+      {temPedido && (
+        <button
+          onClick={() => outraVersao()}
+          disabled={ocupado}
+          title="Outra versão: os agentes refazem o último pedido com outra direção de arte, outro ângulo de roteiro e personagens novos"
+          className="hidden h-7 items-center gap-1.5 rounded-md border border-ui-borda px-2.5 text-[12px] text-st-texto hover:bg-ui-painel2 disabled:opacity-50 md:flex"
+          data-outra-versao
+        >
+          <Icone nome="brilho" /> <span className="hidden xl:inline">Outra versão</span>
+        </button>
+      )}
       <button
         onClick={abrirGerar}
         disabled={ocupado}

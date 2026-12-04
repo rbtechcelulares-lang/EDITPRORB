@@ -20,6 +20,7 @@ import {
   type Projeto,
   ProjetoSchema,
   SAIDAS,
+  LAYOUTS,
   TRANSICOES,
 } from './schema';
 
@@ -391,7 +392,7 @@ function lerProjeto(ch: ChamadaNo, p: Projeto): Projeto {
   return novo;
 }
 
-const METODOS_CENA = ['add', 'texto', 'interface', 'fundo', 'movimento', 'easing', 'fisica', 'camera', 'transicao', 'luz'];
+const METODOS_CENA = ['add', 'texto', 'interface', 'fundo', 'layout', 'movimento', 'easing', 'fisica', 'camera', 'transicao', 'luz'];
 
 function lerJanela(c: Cena, el: ElementoComJanela, no: No | undefined) {
   if (!no) return;
@@ -516,6 +517,11 @@ function lerCena(ch: ChamadaNo): Cena {
           dura: d ? lerNumero(d, 'a duração da transição') : 0.3,
           cor: cor && cor.tipo !== 'nulo' ? lerHex(cor, 'a cor da transição') : null,
         };
+        break;
+      }
+      case 'layout': {
+        const [lay] = argumentos(st, 1, 1, `${el}.layout("texto-gigante")`);
+        c.layout = lerOpcao(lay, LAYOUTS, 'o layout');
         break;
       }
       case 'luz': {

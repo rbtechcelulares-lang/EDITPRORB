@@ -219,7 +219,7 @@ function AlcaPersonagem({ escala }: { escala: number }) {
   if (local < j.de * fps || local >= j.ate * fps) return null;
 
   const { largura: W, altura: H } = dimensoes(projeto);
-  const L = layoutDoFormato(projeto.formato, W, H).personagem;
+  const L = layoutDoFormato(projeto.formato, W, H, cena.layout, projeto.estilo.legenda).personagem;
   const m = cena.movimento;
 
   // câmera no quadro atual (igual ao CenaView)

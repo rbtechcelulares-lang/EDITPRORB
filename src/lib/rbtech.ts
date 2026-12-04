@@ -150,6 +150,10 @@ export function briefRBTech(o: Oferta, narracaoPronta = true): Brief {
     nome: '',
     instrucoes: [],
     cenas: [],
+    look: '',
+    angulo: '',
+    criarPersonagens: false,
+    manterCores: true,
   };
 }
 

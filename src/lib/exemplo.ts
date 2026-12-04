@@ -1,4 +1,4 @@
-import { type Cena, JANELAS_PADRAO, type Movimento, type Palavra, type Projeto } from './schema';
+import { type Cena, estiloPadrao, JANELAS_PADRAO, type Movimento, type Palavra, type Projeto } from './schema';
 
 export const MOVIMENTO_PADRAO: Movimento = {
   preset: 'pop',
@@ -22,6 +22,7 @@ export function novaCena(parcial: Partial<Cena> & Pick<Cena, 'id' | 'em' | 'dura
     animTexto: { estilo: 'palavra', y: 40, opacidade: 0 },
     interface: null,
     fundo: 'claro',
+    layout: 'padrao',
     movimento: { ...MOVIMENTO_PADRAO, mola: { ...MOVIMENTO_PADRAO.mola } },
     camera: { zoom: 1.05, panX: 0, panY: 0 },
     transicao: { tipo: 'corte', dura: 0, cor: null },
@@ -69,6 +70,7 @@ export function projetoExemplo(): Projeto {
     fontes: { titulo: 'Inter', corpo: 'Inter', mono: 'JetBrains Mono' },
     logo: null,
     logoModo: 'canto',
+    estilo: estiloPadrao(),
     trilha: { nome: 'lofi-tech.wav', arquivo: '/trilhas/lofi-tech.wav', volumeDb: -12, ducking: true },
     narracao: {
       texto: PALAVRAS.map((p) => p.palavra).join(' '),
