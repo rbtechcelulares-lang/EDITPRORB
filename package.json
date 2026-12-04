@@ -16,6 +16,7 @@
     "@fontsource/jetbrains-mono": "^5.1.0",
     "@monaco-editor/react": "4.7.0",
     "@remotion/player": "4.0.548",
+    "@vercel/blob": "^2.9.0",
     "monaco-editor": "0.52.2",
     "next": "14.2.35",
     "react": "18.3.1",

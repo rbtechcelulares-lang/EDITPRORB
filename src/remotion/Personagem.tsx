@@ -155,7 +155,7 @@ export const Personagem: React.FC<{
       >
         {embutido ? (
           <embutido.Componente frame={frame} expressao={expressaoDoEstado(estado)} />
-        ) : enviado ? (
+        ) : enviado?.url ? (
           <Img src={enviado.url} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
         ) : (
           <div

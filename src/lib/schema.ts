@@ -198,7 +198,10 @@ export type Cena = z.infer<typeof CenaSchema>;
 export const AtivoSchema = z.object({
   id: z.string(),
   nome: z.string(),
+  /** http(s)://…, /caminho no app ou idb:<chave> (arquivo guardado no navegador) */
   url: z.string(),
+  /** duração em segundos (sons) */
+  dura: z.number().optional(),
 });
 export type Ativo = z.infer<typeof AtivoSchema>;
 
@@ -210,6 +213,8 @@ export const ProjetoSchema = z.object({
   paleta: PaletaSchema,
   fontes: FontesSchema,
   logo: z.string().nullable(),
+  /** onde a logo aparece: no canto o tempo todo, grande no fim, ou escondida */
+  logoModo: z.enum(['canto', 'fim', 'oculto']).default('canto'),
   trilha: TrilhaSchema,
   narracao: NarracaoSchema,
   ativos: z.object({

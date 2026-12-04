@@ -258,3 +258,31 @@ export function removerSom(p: Projeto, local: LocalSom): Projeto {
     cenas: p.cenas.map((c) => (c.id === local.cenaId ? { ...c, sons: c.sons.filter((_, i) => i !== local.indice) } : c)),
   };
 }
+
+/* ───────────────────────── duração total ───────────────────────── */
+
+/**
+ * Estica/encolhe o comercial inteiro para `novaDur` segundos (ex.: chegou a narração de verdade):
+ * cenas, janelas e sons mantêm as proporções.
+ */
+export function ajustarDuracao(p: Projeto, novaDur: number): Projeto {
+  const atual = p.cenas.reduce((m, c) => Math.max(m, fim(c)), 0);
+  if (atual <= 0 || novaDur <= 0 || Math.abs(novaDur - atual) < 0.01) return p;
+  const k = novaDur / atual;
+  const esc = (v: number) => r2(v * k);
+  const ord = ordenadas(p.cenas);
+  const cenas = ord.map((c, i) => {
+    const em = esc(c.em);
+    const fimNovo = i === ord.length - 1 ? r2(novaDur) : esc(fim(c));
+    // o atraso de entrada (de) é ritmo, não proporção: só o fim da janela acompanha
+    const j = (x: { de: number; ate: number | null }) => ({ de: x.de, ate: x.ate === null ? null : Math.max(x.de + 0.1, esc(x.ate)) });
+    return {
+      ...c,
+      em,
+      dura: Math.max(DURA_MIN, r2(fimNovo - em)),
+      sons: c.sons.map((s) => ({ ...s, tempo: esc(s.tempo) })),
+      janelas: { personagem: j(c.janelas.personagem), texto: j(c.janelas.texto), interface: j(c.janelas.interface) },
+    };
+  });
+  return reorganizarSons({ ...p, cenas });
+}

@@ -26,6 +26,7 @@ npm run dev            # http://localhost:3000
 | `SESSAO_SEGREDO` | (opcional) texto longo e aleatório para assinar o cookie de sessão |
 | `ANTHROPIC_API_KEY` | chave da API do Claude (agentes, etapa 5) |
 | `ELEVENLABS_API_KEY` | chave da API do ElevenLabs (narração, etapa 5) |
+| `BLOB_READ_WRITE_TOKEN` | opcional: Vercel Blob para guardar os arquivos enviados na nuvem (sem ele ficam no navegador) |
 
 3. Faça o deploy. Todas as páginas e rotas de API exigem login; sem `ADMIN_USUARIO`/`ADMIN_SENHA`
    a tela de login avisa que falta configurar.
@@ -53,7 +54,7 @@ src/
 
 1. ✅ Layout dos dois modos (Studio e Prisma) + modelo de dados + Player tocando o exemplo · login admin
 2. ✅ Timeline funcional + sincronização JSON ↔ código ↔ painéis
-3. Biblioteca (upload de personagens, sons, trilha, narração, logo)
+3. ✅ Biblioteca (upload de personagens, sons, trilha, narração, logo) + áudio no vídeo
 4. Componentes do Remotion completos (texto cinético, personagens, cartões, transições)
 5. Agentes com Claude + ElevenLabs + montagem ao vivo com cursores
 6. Exportação MP4 + preset RBTech
@@ -74,6 +75,16 @@ src/
 
 Na timeline, arraste clipes e bordas (o ímã gruda nas palavras da voz, no playhead e nas bordas das cenas; Alt desliga).
 Arraste sons e personagens da biblioteca para a timeline ou o palco.
+
+## Arquivos e áudio
+
+- Os efeitos sonoros (`public/sons`) e a trilha lo-fi (`public/trilhas`) são gerados por síntese:
+  `node scripts/gerar-sons.mjs` (já vêm prontos no repositório).
+- Personagens, sons, trilha, narração e logo enviados vão para o **Vercel Blob** quando
+  `BLOB_READ_WRITE_TOKEN` existe (crie um Blob Store no painel da Vercel e conecte ao projeto).
+  Sem ele, ficam guardados no próprio navegador (IndexedDB) — funcionam no editor, mas para
+  exportar MP4 na nuvem é preciso o Blob.
+- Ao enviar a narração, as cenas esticam/encolhem para acompanhar a duração da voz.
 
 ## Testes
 

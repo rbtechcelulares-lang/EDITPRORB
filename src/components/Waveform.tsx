@@ -1,11 +1,59 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { urlParaTocar } from '@/lib/armazenamento';
 import type { Palavra } from '@/lib/schema';
 
+/** Envelope do áudio de verdade: 2000 picos por arquivo (decodificado uma vez e guardado). */
+const picosCache = new Map<string, Promise<{ picos: Float32Array; dura: number } | null>>();
+
+function lerPicos(url: string) {
+  let p = picosCache.get(url);
+  if (!p) {
+    p = (async () => {
+      try {
+        const src = await urlParaTocar(url);
+        const buf = await (await fetch(src)).arrayBuffer();
+        const ctx = new OfflineAudioContext(1, 1, 22050);
+        const audio = await ctx.decodeAudioData(buf);
+        const dados = audio.getChannelData(0);
+        const n = 2000;
+        const passo = Math.max(1, Math.floor(dados.length / n));
+        const picos = new Float32Array(n);
+        let max = 0;
+        for (let i = 0; i < n; i++) {
+          let m = 0;
+          for (let j = i * passo; j < Math.min(dados.length, (i + 1) * passo); j++) m = Math.max(m, Math.abs(dados[j]));
+          picos[i] = m;
+          max = Math.max(max, m);
+        }
+        if (max > 0) for (let i = 0; i < n; i++) picos[i] /= max;
+        return { picos, dura: audio.duration };
+      } catch {
+        return null;
+      }
+    })();
+    picosCache.set(url, p);
+  }
+  return p;
+}
+
+function usePicos(url: string | null | undefined) {
+  const [r, setR] = useState<{ picos: Float32Array; dura: number } | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    setR(null);
+    if (url) lerPicos(url).then((x) => vivo && setR(x));
+    return () => {
+      vivo = false;
+    };
+  }, [url]);
+  return r;
+}
+
 /**
- * Forma de onda desenhada a partir dos timestamps das palavras.
- * (Quando houver arquivo de narração, a etapa 3 troca por wavesurfer.js com o áudio real.)
+ * Forma de onda. Com `audio` (narração enviada/gerada) desenha o envelope real do arquivo;
+ * sem ele, desenha a partir dos timestamps das palavras.
  */
 export function Waveform({
   palavras,
@@ -15,7 +63,9 @@ export function Waveform({
   cor = '#A3E635',
   cor2 = '#4ADE80',
   barra = 3,
+  audio,
 }: {
+  audio?: string | null;
   palavras: Palavra[];
   duracao: number;
   largura: number;
@@ -24,9 +74,22 @@ export function Waveform({
   cor2?: string;
   barra?: number;
 }) {
+  const real = usePicos(audio);
   const barras = useMemo(() => {
     const n = Math.max(1, Math.floor(largura / barra));
     const saida: number[] = [];
+    if (real) {
+      for (let i = 0; i < n; i++) {
+        const t0 = (i / n) * duracao;
+        const t1 = ((i + 1) / n) * duracao;
+        const a = Math.floor((t0 / real.dura) * real.picos.length);
+        const b = Math.max(a + 1, Math.floor((t1 / real.dura) * real.picos.length));
+        let m = 0;
+        for (let j = a; j < Math.min(b, real.picos.length); j++) m = Math.max(m, real.picos[j]);
+        saida.push(Math.max(0.04, m));
+      }
+      return saida;
+    }
     for (let i = 0; i < n; i++) {
       const t = (i / n) * duracao;
       const p = palavras.find((w) => t >= w.inicio && t <= w.fim);
@@ -40,7 +103,7 @@ export function Waveform({
       saida.push(Math.max(0.08, envelope * ruido));
     }
     return saida;
-  }, [palavras, duracao, largura, barra]);
+  }, [palavras, duracao, largura, barra, real]);
 
   const id = useMemo(() => `wf${Math.random().toString(36).slice(2, 8)}`, []);
   return (

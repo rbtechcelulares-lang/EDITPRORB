@@ -58,6 +58,10 @@ interface EstadoEditor {
   travadas: CamadaId[];
   /** 1 = timeline inteira cabe na tela */
   zoomTimeline: number;
+  /** som do preview desligado */
+  mudo: boolean;
+  /** mostra a área segura (Reels/Stories) por cima do palco */
+  areaSegura: boolean;
   status: Status;
   log: EntradaLog[];
   progresso: Record<AgenteId, number>;
@@ -79,6 +83,8 @@ interface EstadoEditor {
   selecionarCamada: (c: CamadaId) => void;
   selecionar: (s: Selecao) => void;
   setZoomTimeline: (z: number) => void;
+  setMudo: (m: boolean) => void;
+  setAreaSegura: (a: boolean) => void;
   alternarOculta: (c: CamadaId) => void;
   alternarTravada: (c: CamadaId) => void;
 
@@ -144,6 +150,8 @@ export const useEditor = create<EstadoEditor>()(
       ocultas: [],
       travadas: [],
       zoomTimeline: 1,
+      mudo: false,
+      areaSegura: false,
       status: 'salvo',
       log: logDoExemplo(),
       progresso: progressoCheio(),
@@ -168,6 +176,8 @@ export const useEditor = create<EstadoEditor>()(
       selecionarCamada: (camadaSelecionada) => set({ camadaSelecionada }),
       selecionar: (selecao) => set(selecao ? { selecao, cenaSelecionadaId: selecao.cenaId } : { selecao }),
       setZoomTimeline: (z) => set({ zoomTimeline: Math.min(40, Math.max(1, z)) }),
+      setMudo: (mudo) => set({ mudo }),
+      setAreaSegura: (areaSegura) => set({ areaSegura }),
       alternarOculta: (c) => set((s) => ({ ocultas: s.ocultas.includes(c) ? s.ocultas.filter((x) => x !== c) : [...s.ocultas, c] })),
       alternarTravada: (c) => set((s) => ({ travadas: s.travadas.includes(c) ? s.travadas.filter((x) => x !== c) : [...s.travadas, c] })),
 

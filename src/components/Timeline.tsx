@@ -313,6 +313,7 @@ export function Timeline({ className = '' }: { className?: string }) {
       {/* barra de controle */}
       <header className="flex h-9 shrink-0 items-center gap-3 border-b border-ui-borda px-3">
         <BotaoPlay />
+        <BotaoMudo />
         <Timecodes total={totalQuadros(projeto)} fps={fps} />
         <StatusTimeline />
         <Inspetor />
@@ -476,7 +477,7 @@ export function Timeline({ className = '' }: { className?: string }) {
               {/* VOZ */}
               <Linha altura={TRILHAS[5].altura}>
                 <div className="absolute inset-y-0 left-0 flex items-center">
-                  <Waveform palavras={projeto.narracao.palavras} duracao={dur} largura={Math.round(dur * pps)} altura={TRILHAS[5].altura - 8} barra={3} />
+                  <Waveform audio={projeto.narracao.arquivo} palavras={projeto.narracao.palavras} duracao={dur} largura={Math.round(dur * pps)} altura={TRILHAS[5].altura - 8} barra={3} />
                 </div>
                 {pps > 90 &&
                   projeto.narracao.palavras.map((w, i) => (
@@ -671,10 +672,15 @@ function Inspetor() {
           className="num cursor-pointer bg-transparent text-[11px] text-st-texto outline-none"
           title="Trocar o som"
         >
-          {!SONS.some((s) => s.id === som.nome) && <option value={som.nome}>{som.nome}</option>}
+          {!SONS.some((s) => s.id === som.nome) && !projeto.ativos.sons.some((s) => s.id === som.nome) && <option value={som.nome}>{som.nome}</option>}
           {SONS.map((s) => (
             <option key={s.id} value={s.id} className="bg-[#181524]">
               {s.id}
+            </option>
+          ))}
+          {projeto.ativos.sons.map((s) => (
+            <option key={s.id} value={s.id} className="bg-[#181524]">
+              {s.nome} (enviado)
             </option>
           ))}
         </select>
@@ -718,6 +724,21 @@ function BotaoPlay() {
   return (
     <button onClick={alternarPlay} title="Play/pause (espaço) · J/K/L" className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-white text-black transition hover:scale-105">
       <Icone nome={tocando ? 'pause' : 'play'} className="h-3 w-3" />
+    </button>
+  );
+}
+
+function BotaoMudo() {
+  const mudo = useEditor((s) => s.mudo);
+  return (
+    <button
+      onClick={() => useEditor.getState().setMudo(!mudo)}
+      title={mudo ? 'Ligar o som do preview' : 'Tirar o som do preview'}
+      aria-pressed={mudo}
+      className={`relative grid h-6 w-6 shrink-0 place-items-center rounded-full ${mudo ? 'text-st-apagado' : 'text-st-sutil hover:text-st-texto'}`}
+    >
+      <Icone nome="som" className="h-3.5 w-3.5" />
+      {mudo && <span className="absolute h-px w-4 rotate-45 bg-current" />}
     </button>
   );
 }

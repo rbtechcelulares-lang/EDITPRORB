@@ -86,3 +86,15 @@ test('som muda de cena quando arrastado para outro tempo', () => {
   assert.equal(r.local?.cenaId, 's3');
   assert.equal(cena(r.projeto, 's3').sons[r.local!.indice].tempo, 8);
 });
+
+test('ajustarDuracao estica cenas e sons e mantém o atraso das janelas', async () => {
+  const { ajustarDuracao } = await import('../src/lib/operacoes');
+  const { projetoExemplo } = await import('../src/lib/exemplo');
+  const p = projetoExemplo();
+  const q = ajustarDuracao(p, 21);
+  const fimQ = Math.max(...q.cenas.map((c) => c.em + c.dura));
+  assert.equal(Math.round(fimQ * 100) / 100, 21);
+  assert.equal(q.cenas[1].em, 6.9);
+  assert.equal(q.cenas[0].janelas.texto.de, p.cenas[0].janelas.texto.de);
+  assert.equal(q.cenas[0].sons[1].tempo, 2.04);
+});

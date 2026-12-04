@@ -5,6 +5,7 @@ import { Player } from '@remotion/player';
 import { Easing, interpolate } from 'remotion';
 import { aceitaArrasto, TIPO_ARRASTO_PERSONAGEM, TIPO_ARRASTO_SOM } from '@/lib/arrasto';
 import { playerRef } from '@/lib/player';
+import { useProjetoResolvido } from '@/lib/resolver';
 import { dimensoes, FORMATOS, janelaEfetiva, totalQuadros } from '@/lib/schema';
 import { indiceCenaNoQuadro, timecode } from '@/lib/tempo';
 import { Comercial } from '@/remotion/Comercial';
@@ -59,7 +60,15 @@ export function Palco({ variante, className = '' }: { variante: 'studio' | 'pris
     };
   }, [pronto]);
 
-  const inputProps = useMemo(() => ({ projeto, ocultas }), [projeto, ocultas]);
+  const resolvido = useProjetoResolvido(projeto);
+  const inputProps = useMemo(() => ({ projeto: resolvido, ocultas }), [resolvido, ocultas]);
+  const mudo = useEditor((s) => s.mudo);
+  useEffect(() => {
+    const p = playerRef.current;
+    if (!p) return;
+    if (mudo) p.mute();
+    else p.unmute();
+  }, [mudo, pronto]);
   const prisma = variante === 'prisma';
 
   return (

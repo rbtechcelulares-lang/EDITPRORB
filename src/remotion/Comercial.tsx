@@ -1,11 +1,17 @@
 import React from 'react';
 import { AbsoluteFill, Sequence, useVideoConfig } from 'remotion';
 import type { Projeto } from '@/lib/schema';
+import { Audios } from './Audios';
 import { CenaView } from './CenaView';
 
 /** Composição raiz: cada cena é uma <Sequence> no seu tempo (em/dura). */
-/** `ocultas` só existe no editor (olhinho das camadas); a exportação não passa. */
-export const Comercial: React.FC<{ projeto: Projeto; ocultas?: string[] }> = ({ projeto, ocultas }) => {
+/**
+ * `ocultas` só existe no editor (olhinho das camadas); a exportação não passa.
+ * `base` = endereço do app, para o render fora do navegador achar /sons e /trilhas.
+ */
+export type PropsComercial = { projeto: Projeto; ocultas?: string[]; base?: string };
+
+export const Comercial: React.FC<PropsComercial> = ({ projeto, ocultas, base }) => {
   const { fps } = useVideoConfig();
   return (
     <AbsoluteFill style={{ background: '#000' }}>
@@ -19,6 +25,7 @@ export const Comercial: React.FC<{ projeto: Projeto; ocultas?: string[] }> = ({ 
           <CenaView cena={c} projeto={projeto} ocultas={ocultas} />
         </Sequence>
       ))}
+      <Audios projeto={projeto} base={base} semEfeitos={ocultas?.includes('som')} />
     </AbsoluteFill>
   );
 };

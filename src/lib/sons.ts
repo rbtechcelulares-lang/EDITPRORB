@@ -41,5 +41,31 @@ export function categoriaDoSom(nome: string): CategoriaSom {
 }
 
 export function corDoSom(nome: string) {
+  if (!SONS.some((s) => s.id === nome) && !(nome.split('-')[0] in CATEGORIAS_SOM)) return '#E2E8F0';
   return CATEGORIAS_SOM[categoriaDoSom(nome)].cor;
 }
+
+/** Trilhas que já vêm com o app (geradas por scripts/gerar-sons.mjs). */
+export const TRILHAS_EMBUTIDAS: Record<string, string> = {
+  'lofi-tech.wav': '/trilhas/lofi-tech.wav',
+  'lofi-tech.mp3': '/trilhas/lofi-tech.wav',
+  'lofi-tech': '/trilhas/lofi-tech.wav',
+};
+
+/** Endereço do arquivo de um som: enviado pelo usuário ou da biblioteca embutida. */
+export function urlDoSom(nome: string, enviados: { id: string; url: string }[]): string | null {
+  const e = enviados.find((s) => s.id === nome);
+  if (e) return e.url;
+  return SONS.some((s) => s.id === nome) ? `/sons/${nome}.wav` : null;
+}
+
+export function duracaoDoSom(nome: string, enviados: { id: string; dura?: number }[]): number {
+  return SONS.find((s) => s.id === nome)?.dura ?? enviados.find((s) => s.id === nome)?.dura ?? 2;
+}
+
+export function urlDaTrilha(t: { nome: string; arquivo: string | null }): string | null {
+  return t.arquivo ?? TRILHAS_EMBUTIDAS[t.nome] ?? null;
+}
+
+/** dB → ganho linear */
+export const dbParaGanho = (db: number) => Math.pow(10, db / 20);
