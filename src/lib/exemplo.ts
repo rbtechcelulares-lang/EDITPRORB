@@ -69,7 +69,7 @@ export function projetoExemplo(): Projeto {
     fontes: { titulo: 'Inter', corpo: 'Inter', mono: 'JetBrains Mono' },
     logo: null,
     logoModo: 'canto',
-    trilha: { nome: 'lofi-tech.wav', arquivo: '/trilhas/lofi-tech.wav', volumeDb: -18, ducking: true },
+    trilha: { nome: 'lofi-tech.wav', arquivo: '/trilhas/lofi-tech.wav', volumeDb: -12, ducking: true },
     narracao: {
       texto: PALAVRAS.map((p) => p.palavra).join(' '),
       arquivo: null,

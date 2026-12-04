@@ -3,6 +3,7 @@ import { AbsoluteFill, Sequence, useVideoConfig } from 'remotion';
 import type { Projeto } from '@/lib/schema';
 import { Audios } from './Audios';
 import { CenaView } from './CenaView';
+import { LogoMarca } from './Logo';
 
 /** Composição raiz: cada cena é uma <Sequence> no seu tempo (em/dura). */
 /**
@@ -25,6 +26,7 @@ export const Comercial: React.FC<PropsComercial> = ({ projeto, ocultas, base }) 
           <CenaView cena={c} projeto={projeto} ocultas={ocultas} />
         </Sequence>
       ))}
+      <LogoMarca projeto={projeto} />
       <Audios projeto={projeto} base={base} semEfeitos={ocultas?.includes('som')} />
     </AbsoluteFill>
   );

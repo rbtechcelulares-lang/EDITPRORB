@@ -11,25 +11,23 @@ const clamp = { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' } as const;
  * Personagem da cena: entrada pelo preset de movimento (com mola e squash & stretch),
  * estado contínuo (quicar, balançar, tremer, tonto, dormir, comemorar) e saída.
  */
-export const Personagem: React.FC<{
-  cena: Cena;
-  projeto: Projeto;
-  layout: LayoutCena;
-  cores: CoresCena;
-  /** quanto tempo o personagem fica em cena (s) — a janela dele */
-  duracao: number;
-}> = ({ cena, projeto, layout, cores, duracao }) => {
-  const frame = useCurrentFrame();
-  const { fps, width, height } = useVideoConfig();
-  if (!cena.personagem) return null;
+/** Parâmetros fixos da pose (o que não muda de quadro para quadro). */
+interface CtxPose {
+  m: Cena['movimento'];
+  estado: string;
+  tam: number;
+  fps: number;
+  width: number;
+  height: number;
+  total: number;
+}
 
-  const m = cena.movimento;
-  const { cx, cy, tam } = layout.personagem;
-  const total = Math.max(1, Math.round(duracao * fps));
+/** Posição/escala/rotação do personagem num quadro (usada também no quadro anterior, para o motion blur). */
+function calcularPose(frame: number, c: CtxPose) {
+  const { m, tam, fps, width, height, total } = c;
   const dEntrada = Math.round(0.75 * fps);
   const ease = Easing.bezier(...m.easing);
   const molaCfg = { stiffness: m.mola.rigidez, damping: m.mola.amortecimento, mass: 1 };
-
   let tx = 0;
   let ty = 0;
   let sx = 1;
@@ -82,30 +80,25 @@ export const Personagem: React.FC<{
 
   /* ── estado contínuo ── */
   const tl = Math.max(0, frame - dEntrada * 0.6) / fps;
-  const estado = cena.personagem.estado;
-  let extras: React.ReactNode = null;
-  if (estado === 'quicar') {
+  if (c.estado === 'quicar') {
     const fase = Math.abs(Math.sin(tl * Math.PI * 1.6));
     ty += -fase * tam * 0.1;
     const contato = 1 - Math.min(1, fase * 4);
     sy *= 1 - contato * m.squash * 0.8;
     sx *= 1 + contato * m.squash * 0.8;
-  } else if (estado === 'balancar') {
+  } else if (c.estado === 'balancar') {
     rot += Math.sin(tl * Math.PI * 2 * 0.8) * 7;
-  } else if (estado === 'tremer') {
+  } else if (c.estado === 'tremer') {
     tx += (random(`tx${frame}`) - 0.5) * tam * 0.05;
     rot += (random(`tr${frame}`) - 0.5) * 5;
-  } else if (estado === 'tonto') {
+  } else if (c.estado === 'tonto') {
     rot += Math.sin(tl * Math.PI * 2 * 0.6) * 10;
-    extras = <Estrelas tl={tl} tam={tam} />;
-  } else if (estado === 'dormir') {
+  } else if (c.estado === 'dormir') {
     sy *= 1 + Math.sin(tl * Math.PI * 2 * 0.35) * 0.04;
-    extras = <Zzz tl={tl} tam={tam} cor={cores.texto} />;
-  } else if (estado === 'comemorar') {
+  } else if (c.estado === 'comemorar') {
     const fase = Math.abs(Math.sin(tl * Math.PI * 1.4));
     ty += -fase * tam * 0.16;
     rot += Math.sin(tl * Math.PI * 1.4) * 8;
-    extras = <Confete frame={frame} tam={tam} cores={[projeto.paleta.destaque, ...projeto.paleta.extras]} />;
   }
 
   /* ── saída ── */
@@ -118,9 +111,45 @@ export const Personagem: React.FC<{
   }
   if (m.saida === 'desliza') tx -= ps * width * 0.7;
 
+  return { tx, ty, sx, sy, rot, op, tl };
+}
+
+export const Personagem: React.FC<{
+  cena: Cena;
+  projeto: Projeto;
+  layout: LayoutCena;
+  cores: CoresCena;
+  /** quanto tempo o personagem fica em cena (s) — a janela dele */
+  duracao: number;
+}> = ({ cena, projeto, layout, cores, duracao }) => {
+  const frame = useCurrentFrame();
+  const { fps, width, height } = useVideoConfig();
+  const idFiltro = `mb${React.useId().replace(/[^a-zA-Z0-9]/g, '')}`;
+  if (!cena.personagem) return null;
+
+  const m = cena.movimento;
+  const { cx, cy, tam } = layout.personagem;
+  const estado = cena.personagem.estado;
+  const ctx: CtxPose = { m, estado, tam, fps, width, height, total: Math.max(1, Math.round(duracao * fps)) };
+  const { tx, ty, sx, sy, rot, op, tl } = calcularPose(frame, ctx);
+
+  // motion blur: borra na direção do movimento (tremer não conta: é ruído)
+  const ant = frame > 0 ? calcularPose(frame - 1, ctx) : null;
+  const vx = ant && estado !== 'tremer' ? Math.abs(tx - ant.tx) : 0;
+  const vy = ant && estado !== 'tremer' ? Math.abs(ty - ant.ty) : 0;
+  const bx = Math.min(40, vx * 0.45);
+  const by = Math.min(40, vy * 0.45);
+  const borrar = bx > 0.6 || by > 0.6;
+
+  let extras: React.ReactNode = null;
+  if (estado === 'tonto') extras = <Estrelas tl={tl} tam={tam} />;
+  else if (estado === 'dormir') extras = <Zzz tl={tl} tam={tam} cor={cores.texto} />;
+  else if (estado === 'comemorar') extras = <Confete frame={frame} tam={tam} cores={[projeto.paleta.destaque, ...projeto.paleta.extras]} />;
+
   const altura = Math.max(0, -ty) / (tam * 0.8);
   const sombraEscala = Math.max(0.35, 1 - altura);
   const glow = cena.luz.glow > 0 ? `drop-shadow(0 0 ${cena.luz.glow * tam * 0.12}px ${comAlfa(cores.destaque, 0.55 * cena.luz.glow)})` : '';
+  const filtro = [borrar ? `url(#${idFiltro})` : '', glow].filter(Boolean).join(' ');
 
   const id = cena.personagem.id;
   const embutido = PERSONAGENS_EMBUTIDOS[id];
@@ -128,6 +157,13 @@ export const Personagem: React.FC<{
 
   return (
     <div style={{ position: 'absolute', left: cx - tam / 2 + m.x, top: cy - tam / 2 + m.y, width: tam, height: tam }}>
+      {borrar && (
+        <svg width="0" height="0" style={{ position: 'absolute' }}>
+          <filter id={idFiltro} x="-30%" y="-30%" width="160%" height="160%">
+            <feGaussianBlur stdDeviation={`${bx.toFixed(1)} ${by.toFixed(1)}`} />
+          </filter>
+        </svg>
+      )}
       {/* sombra no chão */}
       <div
         style={{
@@ -150,7 +186,7 @@ export const Personagem: React.FC<{
           transformOrigin: '50% 95%',
           transform: `translate(${tx}px, ${ty}px) rotate(${rot + m.rotacao}deg) scale(${sx * m.escala}, ${sy * m.escala})`,
           opacity: op * m.opacidade,
-          filter: glow || undefined,
+          filter: filtro || undefined,
         }}
       >
         {embutido ? (

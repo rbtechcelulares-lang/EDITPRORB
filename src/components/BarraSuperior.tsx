@@ -35,6 +35,7 @@ export function BarraSuperior() {
   const podeDesfazer = useEditor((s) => s.passado.length > 0);
   const podeRefazer = useEditor((s) => s.futuro.length > 0);
   const temSelecao = useEditor((s) => s.selecao !== null);
+  const areaSeguraLigada = useEditor((s) => s.areaSegura);
   const st = useEditor.getState;
   const [aviso, setAviso] = useState<string | null>(null);
   const [verAtalhos, setVerAtalhos] = useState(false);
@@ -167,6 +168,7 @@ export function BarraSuperior() {
         { rotulo: 'Modo Studio (tela larga)', marcado: modo === 'studio', acao: () => st().setModo('studio') },
         { rotulo: 'Modo Prisma (empilhado)', marcado: modo === 'prisma', acao: () => st().setModo('prisma') },
         { separador: true },
+        { rotulo: 'Área segura (Reels/Stories)', marcado: areaSeguraLigada, acao: () => st().setAreaSegura(!areaSeguraLigada) },
         { rotulo: 'Atalhos do teclado', acao: () => setVerAtalhos(true) },
       ],
     },

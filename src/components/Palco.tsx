@@ -9,7 +9,7 @@ import { useProjetoResolvido } from '@/lib/resolver';
 import { dimensoes, FORMATOS, janelaEfetiva, totalQuadros } from '@/lib/schema';
 import { indiceCenaNoQuadro, timecode } from '@/lib/tempo';
 import { Comercial } from '@/remotion/Comercial';
-import { layoutDoFormato } from '@/remotion/layout';
+import { areaSegura, layoutDoFormato } from '@/remotion/layout';
 import { adicionarSomNoPlayhead, aplicarPersonagem } from '@/store/acoes';
 import { useEditor } from '@/store/editor';
 import { Painel } from './ui';
@@ -146,6 +146,7 @@ export function Palco({ variante, className = '' }: { variante: 'studio' | 'pris
               loop
               acknowledgeRemotionLicense
             />
+            <GuiaAreaSegura escala={escala} />
             <AlcaPersonagem escala={escala} />
             {soltando && (
               <div className="pointer-events-none absolute inset-0 grid place-items-center bg-[#22D3EE]/15 text-[12px] font-semibold text-white ring-2 ring-inset ring-[#22D3EE]">
@@ -299,6 +300,24 @@ function AlcaPersonagem({ escala }: { escala: number }) {
         }`}
       >
         {cena.personagem.id} · x {m.x} y {m.y} · {Math.round(m.escala * 100)}%
+      </span>
+    </div>
+  );
+}
+
+/** Área segura (Reels/Stories têm interface em cima e embaixo): só no editor, não vai para o vídeo. */
+function GuiaAreaSegura({ escala }: { escala: number }) {
+  const ligada = useEditor((s) => s.areaSegura);
+  const projeto = useEditor((s) => s.projeto);
+  if (!ligada) return null;
+  const { largura: W, altura: H } = dimensoes(projeto);
+  const a = areaSegura(projeto.formato, W, H);
+  const caixa = { left: a.esquerda * escala, top: a.topo * escala, right: a.direita * escala, bottom: a.base * escala };
+  return (
+    <div className="pointer-events-none absolute inset-0" aria-hidden>
+      <div className="absolute border border-dashed border-[#FACC15]" style={{ ...caixa, boxShadow: '0 0 0 9999px rgba(0,0,0,0.28)' }} />
+      <span className="absolute rounded bg-[#FACC15] px-1 text-[9px] font-semibold text-black" style={{ left: caixa.left + 4, top: caixa.top + 4 }}>
+        área segura
       </span>
     </div>
   );

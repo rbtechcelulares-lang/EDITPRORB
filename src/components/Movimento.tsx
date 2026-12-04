@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useRef } from 'react';
-import type { Easing, Movimento as TMovimento } from '@/lib/schema';
+import { type Easing, ESTILOS_TEXTO, type Movimento as TMovimento, SAIDAS, TRANSICOES } from '@/lib/schema';
 import { useCenaSelecionada, useEditor } from '@/store/editor';
 import { Painel, Slider, Subtitulo } from './ui';
 
@@ -17,6 +17,7 @@ const PRESETS: { id: TMovimento['preset']; nome: string; easing: Easing }[] = [
 export function Movimento({ className = '' }: { className?: string }) {
   const cena = useCenaSelecionada();
   const atualizar = useEditor((s) => s.atualizarMovimento);
+  const atualizarCena = useEditor((s) => s.atualizarCena);
   if (!cena) return null;
   const m = cena.movimento;
   const set = (patch: Partial<TMovimento>) => atualizar(cena.id, patch);
@@ -70,6 +71,60 @@ export function Movimento({ className = '' }: { className?: string }) {
         onChange={(v) => set({ opacidade: v / 100 })}
         formatar={(v) => `${v}%`}
       />
+
+      <Subtitulo direita={<span className="num text-[9.5px] text-st-apagado">{cena.transicao.dura.toFixed(2)}s</span>}>Transição de entrada</Subtitulo>
+      <div className="flex flex-wrap gap-1">
+        {TRANSICOES.map((t) => (
+          <button
+            key={t}
+            onClick={() => atualizarCena(cena.id, { transicao: { ...cena.transicao, tipo: t, dura: t === 'corte' ? 0 : cena.transicao.dura || 0.35 } })}
+            className={`rounded-md px-2 py-1 text-[11px] font-medium transition ${
+              cena.transicao.tipo === t ? 'bg-ui-acento text-white' : 'bg-ui-painel2 text-st-sutil hover:text-st-texto'
+            }`}
+          >
+            {t}
+          </button>
+        ))}
+      </div>
+      {cena.transicao.tipo !== 'corte' && (
+        <Slider
+          rotulo="Duração"
+          valor={Math.round(cena.transicao.dura * 100)}
+          min={5}
+          max={150}
+          onChange={(v) => atualizarCena(cena.id, { transicao: { ...cena.transicao, dura: v / 100 } })}
+          formatar={(v) => `${(v / 100).toFixed(2)}s`}
+        />
+      )}
+
+      <Subtitulo>Saída do personagem</Subtitulo>
+      <div className="flex flex-wrap gap-1">
+        {SAIDAS.map((x) => (
+          <button
+            key={x}
+            onClick={() => set({ saida: x })}
+            className={`rounded-md px-2 py-1 text-[11px] font-medium transition ${m.saida === x ? 'bg-ui-acento text-white' : 'bg-ui-painel2 text-st-sutil hover:text-st-texto'}`}
+          >
+            {x}
+          </button>
+        ))}
+      </div>
+
+      <Subtitulo>Texto</Subtitulo>
+      <div className="flex flex-wrap gap-1">
+        {ESTILOS_TEXTO.map((x) => (
+          <button
+            key={x}
+            onClick={() => atualizarCena(cena.id, { animTexto: { ...cena.animTexto, estilo: x } })}
+            title={x === 'palavra' ? 'Palavra por palavra — entra junto com a voz quando o texto bate com a narração' : undefined}
+            className={`rounded-md px-2 py-1 text-[11px] font-medium transition ${
+              cena.animTexto.estilo === x ? 'bg-ui-acento text-white' : 'bg-ui-painel2 text-st-sutil hover:text-st-texto'
+            }`}
+          >
+            {x === 'maquina' ? 'máquina' : x}
+          </button>
+        ))}
+      </div>
     </Painel>
   );
 }

@@ -1,12 +1,16 @@
 import React, { useMemo } from 'react';
-import { Html5Audio, Sequence, useVideoConfig } from 'remotion';
+import { Html5Audio, Sequence, staticFile, useVideoConfig } from 'remotion';
 import type { Projeto } from '@/lib/schema';
 import { dbParaGanho, duracaoDoSom, urlDaTrilha, urlDoSom } from '@/lib/sons';
 
-/** Caminhos "/sons/x.wav" viram absolutos quando o vídeo é renderizado fora do app (Lambda). */
+/**
+ * Caminhos do app ("/sons/x.wav"): no editor ficam como estão; no render local vêm da pasta public
+ * do bundle (staticFile); no Lambda, de `base` (o endereço do app na Vercel).
+ */
 export function absoluta(url: string, base?: string) {
-  if (!base || !url.startsWith('/')) return url;
-  return base.replace(/\/$/, '') + url;
+  if (!url.startsWith('/')) return url;
+  if (base) return base.replace(/\/$/, '') + url;
+  return staticFile(url.slice(1));
 }
 
 /**

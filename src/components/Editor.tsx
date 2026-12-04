@@ -40,9 +40,9 @@ function LayoutStudio() {
         </div>
         <CodigoPainel />
         <div className="flex min-h-0 flex-col gap-1.5">
-          <Movimento className="shrink-0" />
+          <Movimento className="min-h-0" />
           <CoresProjeto className="shrink-0" />
-          <AgentesProgresso className="min-h-0 flex-1" />
+          <AgentesProgresso className="min-h-[170px] flex-1" />
         </div>
       </div>
       <div className="h-[244px] shrink-0 px-1.5 pb-1.5">

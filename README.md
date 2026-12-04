@@ -55,7 +55,7 @@ src/
 1. ✅ Layout dos dois modos (Studio e Prisma) + modelo de dados + Player tocando o exemplo · login admin
 2. ✅ Timeline funcional + sincronização JSON ↔ código ↔ painéis
 3. ✅ Biblioteca (upload de personagens, sons, trilha, narração, logo) + áudio no vídeo
-4. Componentes do Remotion completos (texto cinético, personagens, cartões, transições)
+4. ✅ Componentes do Remotion completos (texto cinético no ritmo da voz, personagens com motion blur, cartões de loja, logo, transições)
 5. Agentes com Claude + ElevenLabs + montagem ao vivo com cursores
 6. Exportação MP4 + preset RBTech
 
@@ -85,6 +85,15 @@ Arraste sons e personagens da biblioteca para a timeline ou o palco.
   Sem ele, ficam guardados no próprio navegador (IndexedDB) — funcionam no editor, mas para
   exportar MP4 na nuvem é preciso o Blob.
 - Ao enviar a narração, as cenas esticam/encolhem para acompanhar a duração da voz.
+
+## Renderizar MP4 no seu computador
+
+```bash
+npm run render -- projeto.json comercial.mp4   # projeto.json = Arquivo → Baixar JSON
+```
+
+Usa `@remotion/renderer` com o Chrome Headless Shell (baixado pelo Remotion na primeira vez, ou
+`REMOTION_CHROME=/caminho/do/chrome`). Na Vercel, a exportação usa o Remotion Lambda (etapa 6).
 
 ## Testes
 

@@ -59,6 +59,9 @@ export const CenaView: React.FC<{ cena: Cena; projeto: Projeto; ocultas?: string
   let escalaT = 1;
   let opT = 1;
   let wipe: React.ReactNode = null;
+  let deslocX = 0;
+  let borraX = 0;
+  const idBlur = `tr${React.useId().replace(/[^a-zA-Z0-9]/g, '')}`;
   if (cena.transicao.tipo === 'blur' && pt < 1) {
     filtro = `blur(${(1 - pt) * 28}px)`;
     opT = 0.3 + 0.7 * pt;
@@ -66,6 +69,14 @@ export const CenaView: React.FC<{ cena: Cena; projeto: Projeto; ocultas?: string
   } else if (cena.transicao.tipo === 'zoom' && pt < 1) {
     escalaT = 1 + (1 - pt) * 0.35;
     filtro = `blur(${(1 - pt) * 10}px)`;
+  } else if (cena.transicao.tipo === 'desliza' && pt < 1) {
+    // a cena nova empurra a anterior vindo da direita, com motion blur horizontal
+    const ptAnt = interpolate(frame - 1, [0, dT], [0, 1], { ...clamp, easing: Easing.out(Easing.cubic) });
+    deslocX = (1 - pt) * width;
+    borraX = Math.min(60, Math.abs(pt - ptAnt) * width * 0.35);
+  } else if (cena.transicao.tipo === 'flash' && pt < 1) {
+    escalaT = 1 + (1 - pt) * 0.08;
+    wipe = <AbsoluteFill style={{ background: '#FFFFFF', opacity: (1 - pt) ** 1.5 }} />;
   } else if (cena.transicao.tipo === 'wipe' && pt < 1) {
     wipe = (
       <AbsoluteFill
@@ -80,10 +91,17 @@ export const CenaView: React.FC<{ cena: Cena; projeto: Projeto; ocultas?: string
 
   return (
     <AbsoluteFill style={{ overflow: 'hidden' }}>
+      {borraX > 0.5 && (
+        <svg width="0" height="0" style={{ position: 'absolute' }}>
+          <filter id={idBlur} x="-10%" y="0" width="120%" height="100%">
+            <feGaussianBlur stdDeviation={`${borraX.toFixed(1)} 0`} />
+          </filter>
+        </svg>
+      )}
       <AbsoluteFill
         style={{
-          transform: `scale(${zoom * escalaT}) translate(${-panX}px, ${-panY}px)`,
-          filter: filtro,
+          transform: `translateX(${deslocX}px) scale(${zoom * escalaT}) translate(${-panX}px, ${-panY}px)`,
+          filter: [filtro, borraX > 0.5 ? `url(#${idBlur})` : ''].filter(Boolean).join(' ') || undefined,
           opacity: opT,
         }}
       >
@@ -103,7 +121,14 @@ export const CenaView: React.FC<{ cena: Cena; projeto: Projeto; ocultas?: string
         )}
         {!ocultas.includes('texto') && (
           <Janela de={jt.de} ate={jt.ate} fimDaCena={cena.dura} nome="texto">
-            <TextoCinetico cena={cena} layout={layout} cores={cores} fonte={projeto.fontes.titulo} />
+            <TextoCinetico
+              cena={cena}
+              layout={layout}
+              cores={cores}
+              fonte={projeto.fontes.titulo}
+              voz={projeto.narracao.palavras}
+              inicioAbs={cena.em + jt.de}
+            />
           </Janela>
         )}
       </AbsoluteFill>

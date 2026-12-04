@@ -14,6 +14,12 @@ export type InterfaceInfo =
   | { tipo: 'chat'; texto: string }
   | { tipo: 'carimbo'; texto: string }
   | { tipo: 'botao'; texto: string }
+  | { tipo: 'condicao'; texto: string }
+  | { tipo: 'saude'; valor: number }
+  | { tipo: 'armazenamento'; valor: string }
+  | { tipo: 'garantia'; texto: string }
+  | { tipo: 'troca'; texto: string }
+  | { tipo: 'whatsapp'; numero: string; texto: string }
   | { tipo: 'rotulo'; texto: string };
 
 const sem = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -39,6 +45,13 @@ export function lerInterface(bruto: string | null): InterfaceInfo | null {
   if ((m = s.match(/^chat\s+(.+)$/i))) return { tipo: 'chat', texto: m[1] };
   if ((m = s.match(/^carimbo\s+(.+)$/i))) return { tipo: 'carimbo', texto: m[1] };
   if ((m = s.match(/^bot[aã]o\s+(.+)$/i))) return { tipo: 'botao', texto: m[1] };
+  // cartões de loja (preset RBTech)
+  if ((m = s.match(/^condi[cç][aã]o\s+(.+)$/i))) return { tipo: 'condicao', texto: m[1].trim() };
+  if ((m = n.match(/^saude(?:\s+da)?(?:\s+bateria)?\s+(\d{1,3})\s*%/))) return { tipo: 'saude', valor: Math.min(100, +m[1]) };
+  if ((m = s.match(/^armazenamento\s+(.+)$/i))) return { tipo: 'armazenamento', valor: m[1].trim() };
+  if ((m = s.match(/^garantia\s+(.+)$/i))) return { tipo: 'garantia', texto: m[1].trim() };
+  if ((m = s.match(/^troca(?:\s+(.+))?$/i))) return { tipo: 'troca', texto: (m[1] ?? 'aceitamos seu usado na troca').trim() };
+  if ((m = s.match(/^whats(?:app)?\s+([\d\s()+-]{8,})(.*)$/i))) return { tipo: 'whatsapp', numero: m[1].trim(), texto: m[2].trim() || 'Chama no WhatsApp' };
   return { tipo: 'rotulo', texto: s };
 }
 
@@ -57,4 +70,10 @@ export const EXEMPLOS_INTERFACE = [
   'chat Tem iPhone 13?',
   'carimbo GARANTIA',
   'botão Saiba mais',
+  'condição Vitrine, sem marcas',
+  'saúde 92%',
+  'armazenamento 128 GB',
+  'garantia 3 meses',
+  'troca aceitamos seu usado',
+  'whatsapp 48 99675-3360',
 ];

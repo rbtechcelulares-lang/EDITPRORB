@@ -72,7 +72,7 @@ export const PRESETS_MOVIMENTO = ['quica', 'pop', 'balanca', 'desliza', 'rola', 
 export const SAIDAS = ['nenhuma', 'some', 'encolhe', 'desliza'] as const;
 export const ESTADOS_PERSONAGEM = ['parado', 'quicar', 'balancar', 'tremer', 'tonto', 'dormir', 'comemorar'] as const;
 export const ESTILOS_TEXTO = ['palavra', 'linha', 'gigante', 'maquina'] as const;
-export const TRANSICOES = ['corte', 'blur', 'wipe', 'zoom'] as const;
+export const TRANSICOES = ['corte', 'blur', 'wipe', 'zoom', 'desliza', 'flash'] as const;
 
 export const MovimentoSchema = z.object({
   preset: z.enum(PRESETS_MOVIMENTO),

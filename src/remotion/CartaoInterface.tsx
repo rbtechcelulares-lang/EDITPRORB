@@ -186,6 +186,96 @@ export const CartaoInterface: React.FC<{ cena: Cena; layout: LayoutCena; cores: 
       );
       break;
     }
+    case 'condicao':
+      corpo = (
+        <CartaoIcone estilo={cartao} u={u} rotulo="condição" rotuloEstilo={rotulo} valor={info.texto} cor="#22C55E" p={p(0.6, 0.15)}>
+          <path d="M5 12.5l4.5 4.5L19 7.5" />
+        </CartaoIcone>
+      );
+      break;
+    case 'saude': {
+      const v = p(1.2) * info.valor;
+      const cor = info.valor >= 85 ? '#22C55E' : info.valor >= 75 ? '#F59E0B' : '#EF4444';
+      const r = 46;
+      const c = 2 * Math.PI * r;
+      corpo = (
+        <div style={{ ...cartao, display: 'flex', alignItems: 'center', gap: 24 * u }}>
+          <svg width={120 * u} height={120 * u} viewBox="0 0 120 120">
+            <circle cx="60" cy="60" r={r} fill="none" stroke={comAlfa(cores.cartaoSutil, 0.2)} strokeWidth="12" />
+            <circle
+              cx="60"
+              cy="60"
+              r={r}
+              fill="none"
+              stroke={cor}
+              strokeWidth="12"
+              strokeLinecap="round"
+              strokeDasharray={`${(v / 100) * c} ${c}`}
+              transform="rotate(-90 60 60)"
+            />
+            <path d="M52 44h16v4h4v32H48V48h4z" fill="none" stroke={cores.cartaoTexto} strokeWidth="4" strokeLinejoin="round" transform="translate(0 0)" />
+            <rect x="52" y={80 - 28 * (v / 100)} width="16" height={28 * (v / 100)} fill={cor} />
+          </svg>
+          <div>
+            <div style={rotulo}>saúde da bateria</div>
+            <div style={{ ...grande, fontSize: 80 * u, color: cor }}>{Math.round(v)}%</div>
+          </div>
+        </div>
+      );
+      break;
+    }
+    case 'armazenamento':
+      corpo = (
+        <CartaoIcone estilo={cartao} u={u} rotulo="armazenamento" rotuloEstilo={rotulo} valor={info.valor} cor={cores.destaque} mono p={p(0.6, 0.15)}>
+          <rect x="6" y="6" width="12" height="12" rx="2" />
+          <path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3" />
+        </CartaoIcone>
+      );
+      break;
+    case 'garantia':
+      corpo = (
+        <CartaoIcone estilo={cartao} u={u} rotulo="garantia" rotuloEstilo={rotulo} valor={info.texto} cor={cores.destaque} p={p(0.6, 0.15)}>
+          <path d="M12 2.5l8 3v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10v-6z" />
+          <path d="M8.5 12l2.5 2.5 4.5-5" />
+        </CartaoIcone>
+      );
+      break;
+    case 'troca':
+      corpo = (
+        <CartaoIcone estilo={cartao} u={u} rotulo="troca" rotuloEstilo={rotulo} valor={info.texto} cor="#F59E0B" p={p(0.6, 0.15)} largura={520 * u}>
+          <path d="M4 8h13l-3.5-3.5M20 16H7l3.5 3.5" />
+        </CartaoIcone>
+      );
+      break;
+    case 'whatsapp': {
+      const pulsa = 1 + Math.max(0, Math.sin((frame / fps) * Math.PI * 2 * 0.8)) * 0.03;
+      corpo = (
+        <div
+          style={{
+            ...cartao,
+            background: '#25D366',
+            color: '#FFFFFF',
+            borderRadius: 999,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 20 * u,
+            padding: `${20 * u}px ${40 * u}px ${20 * u}px ${24 * u}px`,
+            transform: `scale(${pulsa})`,
+            boxShadow: `0 ${24 * u}px ${60 * u}px ${comAlfa('#25D366', 0.45)}`,
+          }}
+        >
+          <svg width={72 * u} height={72 * u} viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M4.5 19.5l1.2-3.6A8 8 0 1 1 8.4 18.6z" fill={comAlfa('#FFFFFF', 0.15)} />
+            <path d="M9.3 8.8c.2 2.4 2.3 4.6 4.8 5l1-1.1 1.6.8-.4 1.6c-3.6.4-7.4-3.3-7.1-7l1.6-.3.7 1.6z" fill="#FFFFFF" stroke="none" />
+          </svg>
+          <div>
+            <div style={{ fontSize: 26 * u, fontWeight: 700, opacity: 0.9 }}>{info.texto}</div>
+            <div style={{ fontFamily: MONO, fontSize: 52 * u, fontWeight: 800, letterSpacing: '-0.01em', lineHeight: 1.05 }}>{info.numero}</div>
+          </div>
+        </div>
+      );
+      break;
+    }
     default:
       corpo = <div style={{ ...cartao, borderRadius: 999, fontSize: 30 * u, fontWeight: 700 }}>{info.texto}</div>;
   }
@@ -204,3 +294,53 @@ export const CartaoInterface: React.FC<{ cena: Cena; layout: LayoutCena; cores: 
     </div>
   );
 };
+
+/** Cartão com ícone redondo + rótulo pequeno + valor grande (cartões de loja). */
+function CartaoIcone({
+  estilo,
+  u,
+  rotulo,
+  rotuloEstilo,
+  valor,
+  cor,
+  mono,
+  p,
+  largura,
+  children,
+}: {
+  estilo: React.CSSProperties;
+  u: number;
+  rotulo: string;
+  rotuloEstilo: React.CSSProperties;
+  valor: string;
+  cor: string;
+  mono?: boolean;
+  /** 0→1: o ícone se desenha */
+  p: number;
+  largura?: number;
+  children: React.ReactNode;
+}) {
+  return (
+    <div style={{ ...estilo, display: 'flex', alignItems: 'center', gap: 22 * u, maxWidth: largura, whiteSpace: largura ? 'normal' : 'nowrap' }}>
+      <div style={{ width: 84 * u, height: 84 * u, borderRadius: '50%', background: comAlfa(cor, 0.16), display: 'grid', placeItems: 'center', flexShrink: 0 }}>
+        <svg
+          width={48 * u}
+          height={48 * u}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke={cor}
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          style={{ strokeDasharray: 80, strokeDashoffset: 80 * (1 - p) }}
+        >
+          {children}
+        </svg>
+      </div>
+      <div>
+        <div style={rotuloEstilo}>{rotulo}</div>
+        <div style={{ fontFamily: mono ? MONO : 'Inter, sans-serif', fontWeight: 800, fontSize: 44 * u, letterSpacing: '-0.02em', lineHeight: 1.1 }}>{valor}</div>
+      </div>
+    </div>
+  );
+}
