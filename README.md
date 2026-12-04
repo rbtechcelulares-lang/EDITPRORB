@@ -99,6 +99,36 @@ Escreva o vídeo numa frase na **barra de comando** do topo (“Descreva o víde
 (“cria um vídeo de 20 s da troca de tela de iPhone, tom urgente”): formato (9:16, 16:9, 4:5), tom e duração
 saem da própria frase e os 12 agentes montam tudo ao vivo. No chat, “cria um personagem…” desenha um personagem.
 
+### Prompt em JSON
+
+**Arquivo → Abrir JSON…** aceita o projeto pronto **ou um prompt**: um `.json` com o pedido do vídeo, que vai
+direto para os 12 agentes. Exemplo pronto: `public/exemplos/anuncio-reparo-simples.json` (também em
+**Arquivo → Baixar prompt de exemplo (reparo)**).
+
+```json
+{
+  "tipo": "prompt",
+  "nome": "anuncio-reparo-simples",
+  "assunto": "do que é o anúncio, com os fatos (serviço, prazo, garantia, contato)",
+  "narracao": "fala pronta (opcional; sem ela o agente Voz escreve)",
+  "tom": "urgente", "duracao": 15, "formato": "9:16", "voz": true,
+  "cenas": [
+    { "texto": "Tela *quebrada*?", "cartao": "bateria 8%", "personagem": "gritando" },
+    { "texto": "Chama no *WhatsApp*", "cartao": "whatsapp 48 99675-3360", "personagem": "me-liga" }
+  ],
+  "instrucoes": ["Cena 1 é o problema: personagem tremendo e som de impacto em 'quebrada'."]
+}
+```
+
+- Só `assunto` é obrigatório. `tom`: divertido, urgente, premium ou didatico; `formato`: 9:16, 16:9 ou 4:5
+  (aceita “vertical”/“horizontal”); `duracao` de 6 a 60 s.
+- `cenas` são dicas por cena, na ordem: o texto em tela (com `*destaque*`), o cartão (as mesmas sintaxes do
+  painel; `null` = sem cartão) e o id do personagem (Biblioteca → Personagens). O que vier aqui vence a escolha
+  dos agentes, e o número de cenas segue o número de dicas.
+- `instrucoes` vão para os agentes do Claude como pedidos de direção (som, luz, transições…).
+- Chaves com acento (“narração”, “cartão”) também valem; `"personagens": ["a", "b"]` é um atalho para o
+  personagem de cada cena.
+
 ### Personagens: biblioteca de emojis e personagens novos
 
 - **313 emojis** (Microsoft Fluent Emoji, licença MIT, em `public/emoji`) em 10 categorias, com busca em

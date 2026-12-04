@@ -2,7 +2,8 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { AGENTES } from '@/lib/agentes';
-import { ESTADOS_PERSONAGEM, FORMATOS, type Formato, ProjetoSchema } from '@/lib/schema';
+import { lerJsonDoEditor } from '@/lib/prompt-json';
+import { ESTADOS_PERSONAGEM, FORMATOS, type Formato } from '@/lib/schema';
 import { PERSONAGENS_EMBUTIDOS } from '@/remotion/personagens';
 import {
   adicionarSomNoPlayhead,
@@ -16,7 +17,7 @@ import {
 } from '@/store/acoes';
 import { enviarSons, enviarTrilha } from '@/store/ativos';
 import { useCenaSelecionada, useEditor } from '@/store/editor';
-import { abrirGerar, gerarPorComando, useMontagem } from '@/store/montagem';
+import { abrirGerar, gerarComAgentes, gerarPorComando, useMontagem } from '@/store/montagem';
 import { abrirExportar } from '@/store/exportar';
 import { abrirRBTech } from '@/store/rbtech';
 import { Exportar } from './Exportar';
@@ -55,7 +56,7 @@ export function BarraSuperior() {
 
   function avisar(msg: string) {
     setAviso(msg);
-    window.setTimeout(() => setAviso(null), 2600);
+    window.setTimeout(() => setAviso(null), Math.max(2600, msg.length * 50));
   }
 
   function baixarJson() {
@@ -67,15 +68,30 @@ export function BarraSuperior() {
     URL.revokeObjectURL(a.href);
   }
 
+  /** Projeto pronto abre na hora; um prompt (.json com "assunto") vai para os 12 agentes montarem. */
   async function abrirJson(f: File) {
+    let texto: string;
     try {
-      const r = ProjetoSchema.safeParse(JSON.parse(await f.text()));
-      if (!r.success) return avisar('JSON inválido: ' + (r.error.issues[0]?.message ?? 'formato desconhecido'));
-      st().carregarProjeto(r.data);
-      avisar(`Projeto “${r.data.nome}” aberto`);
+      texto = await f.text();
     } catch {
-      avisar('Não consegui ler esse arquivo');
+      return avisar('Não consegui ler esse arquivo');
     }
+    const r = lerJsonDoEditor(texto);
+    if (r.tipo === 'erro') return avisar(r.mensagem);
+    if (r.tipo === 'projeto') {
+      st().carregarProjeto(r.projeto);
+      return avisar(`Projeto “${r.projeto.nome}” aberto`);
+    }
+    if (ocupado) return avisar('Espere os agentes terminarem o vídeo atual');
+    avisar(`Prompt “${r.brief.nome || f.name.replace(/\.json$/i, '')}”: os agentes estão montando o vídeo`);
+    gerarComAgentes(r.brief);
+  }
+
+  function baixarPromptExemplo() {
+    const a = document.createElement('a');
+    a.href = '/exemplos/anuncio-reparo-simples.json';
+    a.download = 'anuncio-reparo-simples.json';
+    a.click();
   }
 
   async function sair() {
@@ -96,8 +112,9 @@ export function BarraSuperior() {
             if (confirm('Trocar o projeto atual pelo exemplo de 3 cenas?')) st().restaurarExemplo();
           },
         },
-        { rotulo: 'Abrir JSON…', acao: () => arquivo.current?.click() },
+        { rotulo: 'Abrir JSON… (projeto ou prompt)', acao: () => arquivo.current?.click() },
         { rotulo: 'Baixar JSON', acao: baixarJson },
+        { rotulo: 'Baixar prompt de exemplo (reparo)', acao: baixarPromptExemplo },
         { separador: true },
         ...(Object.keys(FORMATOS) as Formato[]).map((f) => ({
           rotulo: `Formato ${FORMATOS[f].rotulo}`,

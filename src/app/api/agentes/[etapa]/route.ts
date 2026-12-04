@@ -82,7 +82,7 @@ export async function POST(req: Request, { params }: { params: { etapa: string }
       roteiro: () => demoRoteiro(b),
       cenas: () => demoCenas(palavras ?? [], b),
       texto: () => demoTexto(p),
-      personagem: () => demoPersonagem(p),
+      personagem: () => demoPersonagem(p, b),
       interface: () => demoInterface(p),
       anim: () => demoAnim(p, b),
       fisica: () => demoFisica(p, b),

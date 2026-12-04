@@ -7,6 +7,7 @@ import {
   type Alteracao,
   type Brief,
   PERSONAGENS_BASE,
+  personagensDisponiveis,
   type Saida,
 } from './agentes-partes';
 import { emojiMaisProximo } from './emojis';
@@ -45,7 +46,8 @@ export function demoCenas(palavras: Palavra[], b: Brief): Saida<'cenas'> {
     if (/[.!?…]$/.test(w.palavra) || (/[,;:]$/.test(w.palavra) && tam >= 5) || tam >= 9) cortes.push(i);
   });
   if (cortes[cortes.length - 1] !== palavras.length - 1) cortes.push(palavras.length - 1);
-  const max = Math.max(3, Math.min(6, Math.round(b.duracao / 3)));
+  // com dicas por cena no briefing, o número de cenas é o das dicas
+  const max = b.cenas.length || Math.max(3, Math.min(6, Math.round(b.duracao / 3)));
   while (cortes.length > max) {
     // junta o par de cenas mais curto
     let menor = 0;
@@ -95,16 +97,21 @@ function personagemPorPalavras(fala: string, enviados: string[], i: number, n: n
   return enviados[i % Math.max(1, enviados.length)] ?? 'celular';
 }
 
-export function demoPersonagem(p: Projeto): Saida<'personagem'> {
+export function demoPersonagem(p: Projeto, b?: Brief): Saida<'personagem'> {
   const enviados = p.ativos.personagens.map((a) => a.id);
   const n = p.cenas.length;
   const usados: string[] = [];
+  // os preferidos do briefing (na ordem das cenas) valem se existirem
+  const existe = new Set(personagensDisponiveis(p));
+  const preferidos = (b?.cenas ?? []).map((d) => (d.personagem && existe.has(d.personagem) ? d.personagem : undefined));
   return {
     novos: [],
     cenas: p.cenas.map((c, i) => {
-      const id = personagemPorPalavras(falaDaCena(p, c.id).join(' '), enviados, i, n, usados);
+      const fala = falaDaCena(p, c.id).join(' ');
+      const id = preferidos[i] ?? personagemPorPalavras(fala, enviados, i, n, usados);
       usados.push(id);
-      const estado = i === n - 1 ? 'comemorar' : id === 'pilha-vazia' ? 'tremer' : i % 2 ? 'balancar' : 'quicar';
+      const problema = i === 0 && /quebr|nao (dura|carrega|liga)|fraca|morre|travad|problema/.test(sem(fala));
+      const estado = i === n - 1 ? 'comemorar' : id === 'pilha-vazia' || problema ? 'tremer' : i % 2 ? 'balancar' : 'quicar';
       return { id: c.id, personagem: id, estado };
     }),
   };

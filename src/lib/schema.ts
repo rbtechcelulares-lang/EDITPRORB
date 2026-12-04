@@ -242,13 +242,15 @@ export function dimensoes(projeto: Projeto) {
 /** Separa "Seu celular *morre* cedo?" em palavras com a marcação de destaque. */
 export function palavrasDoTexto(texto: string): { palavra: string; destaque: boolean }[] {
   const saida: { palavra: string; destaque: boolean }[] = [];
-  const re = /\*([^*]+)\*|(\S+)/g;
+  // pontuação logo depois do destaque ("*quebrada*?") fica grudada na última palavra destacada
+  const re = /\*([^*]+)\*([^\s*]*)|(\S+)/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(texto))) {
     if (m[1]) {
-      for (const p of m[1].split(/\s+/).filter(Boolean)) saida.push({ palavra: p, destaque: true });
-    } else if (m[2]) {
-      saida.push({ palavra: m[2].replace(/\*/g, ''), destaque: false });
+      const ps = m[1].split(/\s+/).filter(Boolean);
+      ps.forEach((p, i) => saida.push({ palavra: i === ps.length - 1 ? p + m![2] : p, destaque: true }));
+    } else if (m[3]) {
+      saida.push({ palavra: m[3].replace(/\*/g, ''), destaque: false });
     }
   }
   return saida;

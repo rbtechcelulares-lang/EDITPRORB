@@ -65,7 +65,9 @@ export const TextoCinetico: React.FC<{
   const a = cena.animTexto;
   const gigante = a.estilo === 'gigante' || palavras.length === 1;
   const L = layout.texto;
-  const tamanho = gigante ? L.fonte * 2.1 : palavras.length > 6 ? L.fonte * 0.82 : L.fonte;
+  // a palavra mais longa tem que caber na largura (≈0,6 em por letra no peso 800)
+  const maisLonga = Math.max(...palavras.map((p) => p.palavra.length));
+  const tamanho = Math.min(gigante ? L.fonte * 2.1 : palavras.length > 6 ? L.fonte * 0.82 : L.fonte, L.largura / (maisLonga * 0.6));
   const inicio = 0; // o atraso vem da janela do texto (cena.janelas.texto.de)
   const passo = a.estilo === 'linha' ? 0 : Math.round(0.085 * fps);
   const pelaVoz =

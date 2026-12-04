@@ -28,6 +28,7 @@ import {
   type AgenteParalelo,
   type Brief,
   BriefSchema,
+  comDicas,
   type Etapa,
   type Evento,
   eventoDaAlteracao,
@@ -323,7 +324,7 @@ function reserva(etapa: AgenteParalelo, p: Projeto, b: Brief): Saida<AgenteParal
     case 'texto':
       return demoTexto(p);
     case 'personagem':
-      return demoPersonagem(p);
+      return demoPersonagem(p, b);
     case 'interface':
       return demoInterface(p);
     case 'anim':
@@ -510,7 +511,7 @@ export async function gerarComAgentes(entrada: Partial<Brief> & { assunto: strin
       roteiro = demoRoteiro(brief);
     }
     const texto = roteiro.narracao.replace(/\s+/g, ' ').trim();
-    ed().alterar((p) => ({ ...p, nome: roteiro.nome || p.nome }), { origem: 'agente', chave });
+    ed().alterar((p) => ({ ...p, nome: (brief.nome && slug(brief.nome)) || roteiro.nome || p.nome }), { origem: 'agente', chave });
     anotarLog(inst.voz, `escreveu o roteiro · ${texto.split(' ').length} palavras`);
 
     let palavras: Palavra[] = [];
@@ -576,6 +577,7 @@ export async function gerarComAgentes(entrada: Partial<Brief> & { assunto: strin
           anotarLog(inst[a], `Claude falhou (${curto(e)}) — versão automática`, { tipo: 'erro' });
           saida = reserva(a, base, brief);
         }
+        saida = comDicas(a, saida, brief, base);
         let projetoDoAgente = base;
         let antes: Evento[] = [];
         if (a === 'personagem') {

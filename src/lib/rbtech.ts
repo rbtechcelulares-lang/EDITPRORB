@@ -147,6 +147,9 @@ export function briefRBTech(o: Oferta, narracaoPronta = true): Brief {
     duracao: 15,
     formato: '9:16',
     voz: true,
+    nome: '',
+    instrucoes: [],
+    cenas: [],
   };
 }
 

@@ -1,0 +1,27 @@
+{
+  "tipo": "prompt",
+  "_como_usar": "No Motion Studio: Arquivo → Abrir JSON… e escolha este arquivo. Os 12 agentes montam o vídeo ao vivo. Antes de subir, troque o que quiser: fala, prazo, garantia, contato e o texto, cartão e personagem de cada cena (ids na Biblioteca → Personagens).",
+  "nome": "anuncio-reparo-simples",
+  "assunto": "Anúncio da RBTech, assistência técnica de celulares em Florianópolis: reparo simples de iPhone e Android (troca de tela, troca de bateria e conector de carga). Reparo simples pronto em até 1 hora, peça de qualidade, orçamento grátis e garantia de 3 meses. Contato: WhatsApp 48 99675-3360. Não citar preço: o valor sai no orçamento pelo WhatsApp.",
+  "narracao": "Tela quebrada ou bateria que não dura? Na RBTech, reparo simples sai em até 1 hora, com peça de qualidade. Orçamento grátis e garantia de 3 meses. Chama no WhatsApp: 48 99675-3360.",
+  "publico": "quem está com o celular de tela quebrada, bateria fraca ou que não carrega, em Florianópolis",
+  "tom": "urgente",
+  "duracao": 15,
+  "formato": "9:16",
+  "voz": true,
+  "cenas": [
+    { "texto": "Tela *quebrada*?", "cartao": "bateria 8%", "personagem": "gritando" },
+    { "texto": "Pronto em *1 hora*", "cartao": "carimbo EM 1 HORA", "personagem": "ferramentas" },
+    { "texto": "Peça de *qualidade*", "cartao": "progresso 100%", "personagem": "estrela-brilhante" },
+    { "texto": "Orçamento *grátis*", "cartao": "garantia 3 meses", "personagem": "escudo" },
+    { "texto": "Chama no *WhatsApp*", "cartao": "whatsapp 48 99675-3360", "personagem": "me-liga" }
+  ],
+  "instrucoes": [
+    "Cena 1 é o problema: personagem tremendo e som de impacto em 'quebrada'.",
+    "Cena 2: ferramentas entrando quicando; som de ding em '1 hora'.",
+    "Cena 3: brilho, estrela e glow.",
+    "Cena 4: som de ding em 'garantia'.",
+    "Cena 5: personagem comemorando e o logo no fim.",
+    "Alternar fundo escuro e claro para dar ritmo; transições rápidas (blur, wipe, zoom)."
+  ]
+}

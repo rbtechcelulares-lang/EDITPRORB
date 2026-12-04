@@ -41,6 +41,15 @@ export const ROTULO_TOM: Record<(typeof TONS)[number], string> = {
   didatico: 'Didático',
 };
 
+export const DicaCenaSchema = z.object({
+  /** texto em tela (com *destaque*) */
+  texto: z.string().trim().min(1).max(80).optional(),
+  /** cartão de UI ("garantia 3 meses"); null = sem cartão */
+  cartao: z.string().trim().min(1).max(80).nullable().optional(),
+  /** id de um personagem da biblioteca */
+  personagem: z.string().trim().min(1).max(60).optional(),
+});
+
 export const BriefSchema = z.object({
   /** o que o vídeo vende ou conta */
   assunto: z.string().trim().min(3, 'conte do que é o vídeo').max(2000),
@@ -53,7 +62,14 @@ export const BriefSchema = z.object({
   formato: FormatoSchema.default('9:16'),
   /** gerar a voz com o ElevenLabs (se configurado) */
   voz: z.boolean().default(true),
+  /** nome do projeto (opcional; sem ele o agente Voz escolhe) */
+  nome: z.string().trim().max(60).default(''),
+  /** pedidos de direção para os agentes (ex.: "cena 1: cartão de bateria baixa"), vindos do arquivo de prompt */
+  instrucoes: z.array(z.string().trim().min(1).max(300)).max(12).default([]),
+  /** dicas por cena, na ordem (a 1ª vale para a cena 1…): o que vier aqui vence a escolha dos agentes */
+  cenas: z.array(DicaCenaSchema).max(6).default([]),
 });
+export type DicaCena = z.infer<typeof DicaCenaSchema>;
 export type Brief = z.infer<typeof BriefSchema>;
 
 /* ───────────────────────── personagens que vêm com o app ───────────────────────── */
@@ -328,6 +344,47 @@ export interface ContextoEventos {
 }
 
 /** Saída do agente → ações pequenas, aplicadas uma a uma na montagem ao vivo. */
+/**
+ * O que o briefing fixa por cena (texto, cartão, personagem) vence o que o agente escolheu,
+ * com o Claude ou no modo demonstração. Personagem só vale se existir no projeto.
+ */
+export function comDicas<A extends AgenteParalelo>(agente: A, saida: Saida<A>, brief: Brief, p: Projeto): Saida<A> {
+  if (!brief.cenas.length) return saida;
+  const dicas = new Map(p.cenas.map((c, i) => [c.id, brief.cenas[i]] as const));
+  const existe = new Set(personagensDisponiveis(p));
+  // todas as cenas do projeto, na ordem; o que o agente não devolveu entra só se houver dica
+  const juntar = <T extends { id: string }>(lista: T[], mudar: (d: DicaCena, atual: T | undefined, id: string) => T | undefined): T[] => {
+    const porId = new Map(lista.map((x) => [x.id, x]));
+    const fora = lista.filter((x) => !dicas.has(x.id));
+    const dentro = p.cenas.flatMap((c) => {
+      const atual = porId.get(c.id);
+      const d = dicas.get(c.id);
+      const novo = d ? mudar(d, atual, c.id) : undefined;
+      return novo ? [novo] : atual ? [atual] : [];
+    });
+    return [...dentro, ...fora];
+  };
+  switch (agente) {
+    case 'texto': {
+      const s = saida as Saida<'texto'>;
+      return { ...s, cenas: juntar(s.cenas, (d, _a, id) => (d.texto ? { id, texto: d.texto } : undefined)) } as Saida<A>;
+    }
+    case 'interface': {
+      const s = saida as Saida<'interface'>;
+      return { ...s, cenas: juntar(s.cenas, (d, _a, id) => (d.cartao !== undefined ? { id, interface: d.cartao } : undefined)) } as Saida<A>;
+    }
+    case 'personagem': {
+      const s = saida as Saida<'personagem'>;
+      return {
+        ...s,
+        cenas: juntar(s.cenas, (d, a, id) => (d.personagem && existe.has(d.personagem) ? { id, personagem: d.personagem, estado: a?.estado ?? 'quicar' } : undefined)),
+      } as Saida<A>;
+    }
+    default:
+      return saida;
+  }
+}
+
 export function eventosDoAgente<E extends Etapa>(etapa: E, saidaBruta: Saida<E>, projeto: Projeto, ctx: ContextoEventos): Evento[] {
   const saida = saidaBruta as Saida<Etapa>;
   const existe = new Set(projeto.cenas.map((c) => c.id));

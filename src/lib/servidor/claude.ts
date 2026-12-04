@@ -41,6 +41,7 @@ Princípios:
 - Tudo acompanha a voz: cada cena começa quando a sua fala começa; efeitos caem nas palavras de impacto.
 - Texto em tela é curto (até 6 palavras) e complementa a fala, sem repeti-la inteira.
 - Não invente preços, números, prazos ou condições que não estejam no briefing ou na narração.
+- Se o briefing trouxer "instrucoes" ou "cenas" (dicas por cena, na ordem: texto, cartao, personagem), siga as que tocam a sua parte: são pedidos do usuário.
 - Responda apenas no formato JSON pedido; ids de cena, de personagem e de som devem ser exatamente os do contexto.`;
 
 const lista = (xs: readonly string[]) => xs.map((x) => `"${x}"`).join(', ');
@@ -54,7 +55,8 @@ const INSTRUCOES: Record<Exclude<Etapa, 'ajuste'>, string> = {
 "nome": nome curto do projeto em minúsculas com hífens (ex.: "bateria-nova").`,
   cenas: `Você é o agente CENAS. Divida a narração em 3 a 6 cenas, uma ideia por cena, cortando em fins de frase ou pausas naturais.
 O contexto traz "palavras" numeradas (índice: palavra@segundos). Para cada cena, devolva um nome curto (1 ou 2 palavras, ex.: "Gancho", "Virada", "Chamada") e "ultimaPalavra" = índice da última palavra da cena.
-Os índices devem crescer e a última cena termina na última palavra. A última cena é a chamada para ação.`,
+Os índices devem crescer e a última cena termina na última palavra. A última cena é a chamada para ação.
+Se o briefing trouxer "cenas" (dicas por cena), faça exatamente esse número de cenas, cada uma com a fala que combina com a sua dica.`,
   texto: `Você é o agente TEXTO. Para cada cena, escreva o texto em tela: até 6 palavras, legível no celular, reforçando a fala daquela cena.
 Marque exatamente UMA palavra ou expressão curta de destaque com asteriscos, de preferência a mais forte da fala (ex.: "Bateria nova em *30 minutos*").`,
   personagem: `Você é o agente PERSONAGEM. Para cada cena escolha o personagem (id exato) e o estado, ou null para a cena sem personagem.
