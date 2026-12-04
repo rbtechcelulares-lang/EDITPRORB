@@ -196,7 +196,8 @@ export const Personagem: React.FC<{
         {embutido ? (
           <embutido.Componente frame={frame} expressao={expressaoDoEstado(estado)} />
         ) : imagem ? (
-          <Img src={imagem} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+          // emojis ocupam o quadro inteiro: um respiro deixa do tamanho dos personagens desenhados
+          <Img src={imagem} style={{ width: '100%', height: '100%', objectFit: 'contain', boxSizing: 'border-box', padding: enviado ? 0 : '9%' }} />
         ) : (
           <div
             style={{

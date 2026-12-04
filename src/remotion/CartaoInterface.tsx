@@ -11,7 +11,7 @@ const MONO = '"JetBrains Mono", ui-monospace, monospace';
 /** Cartões de interface flutuantes: bateria, contador, progresso, notificação, relógio, valor, preço, chat, carimbo, botão. */
 export const CartaoInterface: React.FC<{ cena: Cena; layout: LayoutCena; cores: CoresCena }> = ({ cena, layout, cores }) => {
   const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { fps, width, height } = useVideoConfig();
   const info = lerInterface(cena.interface);
   if (!info) return null;
 
@@ -284,7 +284,8 @@ export const CartaoInterface: React.FC<{ cena: Cena; layout: LayoutCena; cores: 
     <div
       style={{
         position: 'absolute',
-        left: layout.interface.cx,
+        // botão do WhatsApp e notificação são largos: no vertical ficam centralizados para não cruzar a área segura
+        left: (info.tipo === 'whatsapp' || info.tipo === 'notificacao') && height > width ? width / 2 : layout.interface.cx,
         top: layout.interface.cy,
         transform: `translate(-50%, -50%) translateY(${flutua}px) scale(${s}) rotate(${(1 - s) * 8}deg)`,
         opacity: f < 0 ? 0 : 1,
